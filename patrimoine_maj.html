@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MAJ · Patrimoine</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧭</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#1a1e24;--surface:#22272f;--surface2:#2a3040;--border:#3a4455;--accent:#7eb8d4;--accent2:#5b9fba;--text:#c8cdd8;--muted:#6b7585;--gold:#c8a96e;--green:#5aab7a;--red:#c05a5a;--grid:rgba(255,255,255,.03);}
+:root.theme-mil{--bg:#f0e8d0;--surface:#e8dfc0;--surface2:#ddd4a8;--border:#b8a878;--accent:#c8601a;--accent2:#a84e10;--text:#2c2510;--muted:#7a6a42;--gold:#c8601a;--green:#4a6b28;--red:#aa2820;--grid:rgba(0,0,0,.06);}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+body{background:var(--bg);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:32px 32px;color:var(--text);font-family:'DM Mono','Courier New',monospace;font-size:13px;min-height:100vh;padding-bottom:96px;}
+.header{position:sticky;top:0;z-index:200;background:var(--surface);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.logo{font-family:'Syne',sans-serif;font-weight:800;font-size:16px;color:var(--accent);}
+.logo span{color:var(--muted);}
+.hinfo{font-size:10px;color:var(--muted);text-align:right;line-height:1.4;}
+.hinfo b{color:var(--gold);}
+.chips{position:sticky;top:57px;z-index:150;display:flex;overflow-x:auto;scrollbar-width:none;background:var(--bg);border-bottom:1px solid var(--border);padding:0 4px;}
+.chips::-webkit-scrollbar{display:none;}
+.chip{flex-shrink:0;padding:13px 12px;font-family:'Syne',sans-serif;font-size:11px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);background:none;border:none;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;position:relative;}
+.chip.active{color:var(--accent);border-bottom-color:var(--accent);}
+.chip .dot{display:none;position:absolute;top:8px;right:3px;width:7px;height:7px;border-radius:50%;background:var(--gold);}
+.chip.dirty .dot{display:block;}
+.wrap{max-width:640px;margin:0 auto;padding:16px;}
+.note{font-size:11px;color:var(--muted);line-height:1.55;margin-bottom:14px;}
+.section{background:var(--surface);border:1px solid var(--border);border-radius:14px;overflow:hidden;margin-bottom:14px;}
+.sec-head{background:var(--surface2);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--border);}
+.sec-title{font-family:'Syne',sans-serif;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--text);}
+.sec-sub{font-size:9px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;}
+.sec-body{padding:4px 14px 8px;}
+.part{font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--gold);margin:6px 2px 8px;}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(128,128,128,.12);}
+.row:last-child{border-bottom:none;}
+.ck{flex-shrink:0;width:24px;height:24px;accent-color:var(--green);cursor:pointer;}
+.row.done .lab{text-decoration:line-through;opacity:.5;}
+.sec-head{cursor:pointer;user-select:none;}
+.sec-title{display:flex;align-items:center;gap:8px;}
+.caret{display:inline-block;color:var(--accent);font-size:11px;transition:transform .15s;}
+.section.closed .caret{transform:rotate(-90deg);}
+.section.closed .sec-body{display:none;}
+.section.closed .sec-head{border-bottom-color:transparent;}
+.sec-right{display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.cnt{font-size:10px;color:var(--muted);letter-spacing:1px;}
+.chip.done::after{content:' ✓';color:var(--green);}
+.lab{flex:1;min-width:0;font-size:12px;line-height:1.3;}
+.lab small{display:block;font-size:10px;color:var(--muted);margin-top:2px;}
+.inp{flex-shrink:0;width:140px;text-align:right;}
+.inp input{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:'DM Mono',monospace;font-size:16px;font-weight:500;padding:11px 12px;min-height:46px;text-align:right;outline:none;-webkit-appearance:none;appearance:none;}
+.inp input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(126,184,212,.15);}
+.inp input.changed{border-color:var(--gold);background:rgba(200,169,110,.1);}
+.inp input[type=date]{font-size:14px;padding:11px 8px;}
+.prev{font-size:10px;color:var(--muted);margin-top:4px;min-height:12px;}
+.prev .up{color:var(--green);}.prev .dn{color:var(--red);}
+.btn{background:var(--surface);border:1px solid var(--border);color:var(--text);font-family:'DM Mono',monospace;font-size:12px;padding:10px 14px;border-radius:10px;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:all .18s;}
+.btn:hover,.btn:active{border-color:var(--accent);color:var(--accent);}
+.btn.primary{background:var(--accent);color:#1a1e24;border-color:var(--accent);font-weight:500;}
+.btn.small{min-height:34px;padding:6px 11px;font-size:11px;}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+.bottom{position:fixed;bottom:0;left:0;right:0;z-index:200;background:var(--surface);border-top:1px solid var(--border);padding:10px 16px;}
+.bottom-in{max-width:640px;margin:0 auto;display:flex;gap:10px;}
+.bottom .btn{flex:1;}
+.hero{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:28px 20px;text-align:center;margin-top:24px;}
+.hero h2{font-family:'Syne',sans-serif;font-size:18px;color:var(--accent);margin-bottom:10px;}
+.hero p{font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:16px;}
+.hero .btn{width:100%;margin-bottom:10px;}
+.diff{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid rgba(128,128,128,.12);font-size:11px;}
+.diff:last-child{border-bottom:none;}
+.diff .l{flex:1;min-width:0;}.diff .l small{display:block;color:var(--muted);font-size:9px;}
+.diff .v{text-align:right;white-space:nowrap;}
+.diff .v s{color:var(--muted);}
+.empty{color:var(--muted);font-size:11px;padding:12px 0;}
+#toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--green);color:#1a1e24;font-size:12px;font-weight:500;padding:10px 20px;border-radius:20px;opacity:0;transition:all .3s;z-index:999;pointer-events:none;max-width:90vw;text-align:center;}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+@media(max-width:400px){.inp{width:122px;}}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">PAT<span>.</span>MAJ</div>
+  <div class="hinfo" id="hinfo">aucune donnée chargée</div>
+</div>
+<div class="chips" id="chips" style="display:none"></div>
+<div class="wrap" id="main"></div>
+<div class="bottom" id="bottom" style="display:none"><div class="bottom-in">
+  <button class="btn" id="btnPrev" onclick="go(-1)">← Précédent</button>
+  <button class="btn primary" id="btnNext" onclick="go(1)">Suivant →</button>
+</div></div>
+<div id="toast"></div>
+<input type="file" id="fileInput" accept=".json" style="display:none" onchange="onFile(event)">
+
+<script>
+const LS_KEY = 'patrimoine_saisie';
+const BANK = {boursorama:'Boursorama', fortuneo:'Fortuneo', revolut:'Revolut', natixis:'Natixis'};
+const MANAGED = {boursorama:[3,5,7], fortuneo:[3,5,7], revolut:[2,3,7], natixis:[0]};
+
+let D = null, ORIG = null, STEPS = [], ROWS = [], cur = 0, SRC = '', FX = null;
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const gp = (o, p) => p.reduce((a, k) => a == null ? undefined : a[k], o);
+function sp(o, p, v) { let a = o; for (let i = 0; i < p.length - 1; i++) a = a[p[i]]; a[p[p.length - 1]] = v; }
+const esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const fE = v => new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:2}).format(v || 0);
+function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2600); }
+
+try { if (localStorage.getItem('patrimoine_theme') === 'mil') document.documentElement.classList.add('theme-mil'); } catch(e){}
+
+// ─── CHARGEMENT ───────────────────────────────────────────
+function init() {
+  let raw = null;
+  try { raw = localStorage.getItem(LS_KEY); } catch(e){}
+  if (raw) { try { start(JSON.parse(raw), 'données locales Patrimoine'); return; } catch(e){} }
+  showLoader();
+}
+function showLoader(msg) {
+  $('chips').style.display = 'none'; $('bottom').style.display = 'none';
+  $('main').innerHTML = `<div class="hero"><h2>🧭 Assistant de mise à jour</h2>
+    <p>${msg || 'Aucune donnée locale trouvée sur cet appareil (ou autre origine).<br>Charge le JSON exporté depuis Patrimoine (« Enregistrer JSON »).'}</p>
+    <button class="btn primary" onclick="$('fileInput').click()">📂 Charger un JSON</button></div>`;
+}
+function onFile(e) {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => { try { start(JSON.parse(ev.target.result), 'fichier ' + f.name); } catch(err) { toast('❌ JSON illisible'); } };
+  r.readAsText(f); e.target.value = '';
+}
+function start(data, src) {
+  D = data; SRC = src;
+  D.investissements = D.investissements || {};
+  ['pea','cto','revolut','compte_usd','epargne_entreprise','assurance_vie','epargne_bloquee'].forEach(k => { if (!Array.isArray(D.investissements[k])) D.investissements[k] = []; });
+  D.scpi = D.scpi || []; D.livrets = D.livrets || {lignes:[]}; D.livrets.lignes = D.livrets.lignes || [];
+  D.immobilier = D.immobilier || {};
+  ['boursorama','fortuneo','revolut','natixis'].forEach(b => { if (!Array.isArray(D[b])) D[b] = []; });
+  (D.investissements.assurance_vie).forEach(av => { if (!Array.isArray(av.etfs)) av.etfs = []; });
+  ORIG = clone(D); cur = 0;
+  buildSteps();
+  $('chips').style.display = 'flex'; $('bottom').style.display = 'block';
+  render();
+}
+
+// ─── DÉFINITION DES ÉTAPES ────────────────────────────────
+function buildSteps() {
+  const S = [], inv = D.investissements;
+
+  // 1. Banques
+  const gb = [];
+  ['boursorama','fortuneo','revolut'].forEach(b => {
+    const rows = [];
+    D[b].forEach((r, i) => {
+      if ((MANAGED[b] || []).includes(i)) return;
+      rows.push({label: r.label, path: [b, i, 'val'], kind: 'eur'});
+    });
+    gb.push({title: BANK[b], rows});
+  });
+  gb.push({title: 'Divers', rows: [
+    {label: 'Espèces / cache', path: ['especeCache'], kind: 'eur'},
+    {label: 'Revenu mensuel net', path: ['revenuMensuelNet'], kind: 'eur'},
+    {label: 'Impôt sur le revenu (année)', path: ['impotAnnee'], kind: 'eur'},
+  ]});
+  S.push({id:'banques', icon:'🏦', title:'Banques', note:'Soldes des comptes courants, livrets, liquidités. Les lignes PEA / CTO / AV / PEE / Or / BTC sont calculées automatiquement depuis les étapes suivantes.', groups: gb});
+
+  // 2. Titres (PEA / CTO / Revolut)
+  const gi = [], fetchI = [];
+  [['pea','PEA'],['cto','CTO'],['revolut','Revolut Invest.']].forEach(([k, name]) => {
+    inv[k].forEach((r, i) => {
+      const base = ['investissements', k, i];
+      gi.push({section: i === 0 ? name : null, title: r.ticker || r.nom || '—', sub: r.nom, rows: [
+        {label:'Quantité', path:[...base,'qte'], kind:'num', step:'0.0001'},
+        {label:'PRU (€)', path:[...base,'pr'], kind:'eur'},
+        {label:'Cours actuel (€)', path:[...base,'coursActuel'], kind:'eur'},
+      ]});
+      if (r.ticker) fetchI.push({ticker: r.ticker, path:[...base,'coursActuel']});
+    });
+  });
+  S.push({id:'titres', icon:'📈', title:'Titres', note:'Quantités, PRU et cours. « ⟳ Cours live » récupère les cours Yahoo Finance (bouton), à vérifier avant d\'enregistrer.', groups: gi, fetch: fetchI});
+
+  // 3. Compte USD
+  const gu = inv.compte_usd.map((r, i) => {
+    const b = ['investissements','compte_usd',i];
+    return {title: r.nom || 'Compte USD', rows: [
+      {label:'Solde ($)', path:[...b,'soldeUSD'], kind:'num', step:'0.01'},
+      {label:'Date de ce solde', path:[...b,'dateSolde'], kind:'date'},
+      {label:'PRU (€ pour 1 $)', path:[...b,'pru'], kind:'num', step:'0.0001'},
+      {label:'APY (%)', path:[...b,'apy'], kind:'num', step:'0.01'},
+      {label:'EUR/USD manuel', sub:'vide / 0 = taux live', path:[...b,'fxManuel'], kind:'num', step:'0.0001'},
+    ]};
+  });
+  S.push({id:'usd', icon:'💵', title:'Compte USD', note:'Le solde capitalise chaque jour depuis la date saisie : mets à jour solde + date ensemble.', groups: gu});
+
+  // 4. Assurances vie
+  const ga = [], fetchA = [];
+  inv.assurance_vie.forEach((av, ai) => {
+    const b = ['investissements','assurance_vie',ai];
+    ga.push({title: av.nom || 'Assurance vie', rows: [
+      {label:'Versements totaux', path:[...b,'versements'], kind:'eur'},
+      {label:'Fonds euro (montant)', path:[...b,'fondsEuro'], kind:'eur'},
+      {label:'Taux fonds euro (%)', path:[...b,'tauxRendement'], kind:'num', step:'0.01'},
+    ]});
+    av.etfs.forEach((e, ei) => {
+      const eb = [...b,'etfs',ei];
+      ga.push({title: '↳ ' + (e.ticker || e.nom || 'ETF'), sub: e.nom, rows: [
+        {label:'Quantité', path:[...eb,'qte'], kind:'num', step:'0.0001'},
+        {label:'PRU (€)', path:[...eb,'pr'], kind:'eur'},
+        {label:'Cours actuel (€)', path:[...eb,'coursActuel'], kind:'eur'},
+      ]});
+      if (e.ticker) fetchA.push({ticker: e.ticker, path:[...eb,'coursActuel']});
+    });
+  });
+  S.push({id:'av', icon:'🛡️', title:'Assur. vie', note:'La valeur du contrat = fonds euro + ETF (recalculée à l\'enregistrement).', groups: ga, fetch: fetchA});
+
+  // 5. PEE
+  const gp_ = inv.epargne_entreprise.map((r, i) => {
+    const b = ['investissements','epargne_entreprise',i];
+    return {title: r.nom || 'PEE', sub: r.fonds, rows: [
+      {label:'Valeur actuelle', path:[...b,'valeurActuelle'], kind:'eur'},
+      {label:'Nb parts', path:[...b,'parts'], kind:'num', step:'0.01'},
+      {label:'PRU (€)', path:[...b,'pr'], kind:'eur'},
+      {label:'Taux rendement (%)', path:[...b,'tauxRendement'], kind:'num', step:'0.01'},
+    ]};
+  });
+  S.push({id:'pee', icon:'🏢', title:'PEE', note:'Épargne entreprise.', groups: gp_});
+
+  // 6. SCPI
+  const gs = D.scpi.map((r, i) => {
+    const b = ['scpi', i];
+    return {title: r.produit || r.gestionnaire || 'SCPI', sub: r.gestionnaire, rows: [
+      {label:'Nb parts', path:[...b,'parts'], kind:'num', step:'1'},
+      {label:'Prix achat (€)', path:[...b,'pxAchat'], kind:'eur'},
+      {label:'Prix actuel (€)', sub:'valeur de retrait / part', path:[...b,'pxActuel'], kind:'eur'},
+      {label:'Montant placé (€)', path:[...b,'montantPlace'], kind:'eur'},
+      {label:'Loyer mensuel (€)', path:[...b,'loyerMensuel'], kind:'eur'},
+    ]};
+  });
+  S.push({id:'scpi', icon:'🏛️', title:'SCPI', note:'Valeur totale = parts × prix actuel (recalculée à l\'enregistrement).', groups: gs});
+
+  // 7. Livrets & épargne bloquée
+  const gl = [];
+  const lrows = [];
+  D.livrets.lignes.forEach((r, i) => {
+    lrows.push({label: (r.nom || 'Livret') + (r.banque ? ' · ' + r.banque : ''), sub:'Taux brut (%)', path:['livrets','lignes',i,'tauxBrut'], kind:'num', step:'0.01'});
+    if (!r.src) lrows.push({label: (r.nom || 'Livret') + ' — montant', path:['livrets','lignes',i,'montant'], kind:'eur'});
+  });
+  if (lrows.length) gl.push({title:'Taux des livrets', rows: lrows});
+  const erows = [];
+  inv.epargne_bloquee.forEach((r, i) => {
+    erows.push({label: r.nom || r.type, sub:'Montant', path:['investissements','epargne_bloquee',i,'montant'], kind:'eur'});
+    erows.push({label: (r.nom || r.type) + ' — taux (%)', path:['investissements','epargne_bloquee',i,'tauxAnnuel'], kind:'num', step:'0.01'});
+  });
+  if (erows.length) gl.push({title:'Épargne réglementée', rows: erows});
+  S.push({id:'livrets', icon:'💰', title:'Livrets', note:'Taux bruts des livrets et montants de l\'épargne réglementée (compte pris dans les KPI).', groups: gl});
+
+  // 8. Immobilier
+  const gm = [{title:'Résidence principale', rows:[{label:'Valeur estimée maison', path:['maison'], kind:'eur'}]}];
+  ['p1','p2','p3'].forEach(k => {
+    const bien = D.immobilier[k]; if (!bien) return;
+    const rows = [{label:'Valeur du bien', path:['immobilier',k,'valeur'], kind:'eur'}];
+    (bien.items || []).forEach((it, i) => rows.push({label: it.label, sub:'Loyer brut mensuel', path:['immobilier',k,'items',i,'loyer'], kind:'eur'}));
+    gm.push({title: k.toUpperCase(), rows});
+  });
+  S.push({id:'immo', icon:'🏠', title:'Immobilier', note:'Estimations de valeur et loyers.', groups: gm});
+
+  S.push({id:'recap', icon:'✅', title:'Récap', recap:true, groups: []});
+  STEPS = S;
+}
+
+// ─── COCHES « VÉRIFIÉ » + ACCORDÉON ───────────────────────
+const CHK = new Set(), CLOSED = {};
+try { JSON.parse(sessionStorage.getItem('maj_chk') || '[]').forEach(k => CHK.add(k)); } catch(e){}
+function persistChk() { try { sessionStorage.setItem('maj_chk', JSON.stringify([...CHK])); } catch(e){} }
+function resetChecks() { CHK.clear(); Object.keys(CLOSED).forEach(k => delete CLOSED[k]); persistChk(); }
+const rk = r => r.path.join('.');
+const gk = (sid, gi) => sid + '#' + gi;
+const groupAll = g => g.rows.length > 0 && g.rows.every(r => CHK.has(rk(r)));
+const isClosed = (s, gi) => { const k = gk(s.id, gi); return k in CLOSED ? CLOSED[k] : groupAll(s.groups[gi]); };
+const stepDone = s => s.groups.length > 0 && s.groups.every(groupAll);
+function applyG(gi) {
+  const s = STEPS[cur], g = s.groups[gi];
+  $('cnt' + gi).textContent = g.rows.filter(r => CHK.has(rk(r))).length + '/' + g.rows.length;
+  $('g' + gi).classList.toggle('closed', isClosed(s, gi));
+  const chip = $('chips').children[cur]; if (chip) chip.classList.toggle('done', stepDone(s));
+}
+function onChk(idx, el) {
+  const r = ROWS[idx], gi = r._gi, s = STEPS[cur];
+  if (el.checked) CHK.add(rk(r)); else CHK.delete(rk(r));
+  $('rw' + idx).classList.toggle('done', el.checked);
+  CLOSED[gk(s.id, gi)] = groupAll(s.groups[gi]);   // se replie quand tout est coché, se rouvre sinon
+  persistChk(); applyG(gi);
+}
+function toggleG(gi) { const s = STEPS[cur]; CLOSED[gk(s.id, gi)] = !isClosed(s, gi); applyG(gi); }
+function checkAll(gi) {
+  const s = STEPS[cur], g = s.groups[gi], v = !groupAll(g);
+  g.rows.forEach(r => v ? CHK.add(rk(r)) : CHK.delete(rk(r)));
+  ROWS.forEach((r, i) => { if (r._gi === gi) { $('ck' + i).checked = v; $('rw' + i).classList.toggle('done', v); } });
+  CLOSED[gk(s.id, gi)] = v; persistChk(); applyG(gi);
+}
+
+// ─── ÉTAT DES LIGNES ──────────────────────────────────────
+function norm(v, kind) { return kind === 'date' ? (v || '') : (Number(v) || 0); }
+function isChanged(r) { return norm(gp(D, r.path), r.kind) !== norm(gp(ORIG, r.path), r.kind); }
+function stepDirty(s) { return s.groups.some(g => g.rows.some(isChanged)); }
+function allDirtyCount() { return STEPS.reduce((n, s) => n + s.groups.reduce((m, g) => m + g.rows.filter(isChanged).length, 0), 0); }
+function prevHtml(r) {
+  const o = gp(ORIG, r.path), n = gp(D, r.path);
+  if (r.kind === 'date') return 'avant : ' + (o ? esc(o) : '—');
+  const fmt = v => r.kind === 'eur' ? fE(v) : String(Number(v) || 0).replace('.', ',');
+  let h = 'avant : ' + fmt(o);
+  const d = (Number(n) || 0) - (Number(o) || 0);
+  if (Math.abs(d) > 1e-9) h += ` · <span class="${d > 0 ? 'up' : 'dn'}">${d > 0 ? '+' : '−'}${fmt(Math.abs(d))}</span>`;
+  return h;
+}
+
+// ─── RENDU ────────────────────────────────────────────────
+function render() {
+  $('hinfo').innerHTML = `source : <b>${esc(SRC)}</b><br>${allDirtyCount()} modif. en attente · v${D._version || 0}`;
+  $('chips').innerHTML = STEPS.map((s, i) => `<button class="chip ${i === cur ? 'active' : ''} ${stepDirty(s) ? 'dirty' : ''} ${stepDone(s) ? 'done' : ''}" onclick="goto(${i})">${s.icon} ${s.title}<span class="dot"></span></button>`).join('');
+  const act = $('chips').querySelector('.chip.active'); if (act) act.scrollIntoView({inline:'center', block:'nearest'});
+  $('btnPrev').disabled = cur === 0;
+  $('btnNext').style.display = cur === STEPS.length - 1 ? 'none' : '';
+  const s = STEPS[cur];
+  ROWS = [];
+  if (s.recap) { $('main').innerHTML = renderRecap(); window.scrollTo(0, 0); return; }
+  let h = `<p class="note">${esc(s.note || '')}</p>`;
+  if (s.fetch && s.fetch.length) h += `<div style="margin-bottom:14px;"><button class="btn small" id="btnFetch" onclick="fetchLive()">⟳ Cours live (${s.fetch.length})</button></div>`;
+  s.groups.forEach((g, gi) => {
+    if (g.section) h += `<div class="part">${esc(g.section)}</div>`;
+    const nDone = g.rows.filter(r => CHK.has(rk(r))).length;
+    h += `<div class="section ${isClosed(s, gi) ? 'closed' : ''}" id="g${gi}"><div class="sec-head" onclick="toggleG(${gi})"><div class="sec-title"><span class="caret">▾</span>${esc(g.title)}${g.sub ? ` <span class="sec-sub">${esc(g.sub)}</span>` : ''}</div><div class="sec-right"><span class="cnt" id="cnt${gi}">${nDone}/${g.rows.length}</span><button class="btn small" title="Tout cocher / décocher" onclick="event.stopPropagation();checkAll(${gi})">☑</button></div></div><div class="sec-body">`;
+    g.rows.forEach(r => {
+      const idx = ROWS.push(r) - 1;
+      r._gi = gi;
+      const chk = CHK.has(rk(r));
+      const v = gp(D, r.path);
+      const disp = r.kind === 'date' ? (v || '') : (v ? String(v) : '');
+      h += `<div class="row ${chk ? 'done' : ''}" id="rw${idx}"><input type="checkbox" class="ck" id="ck${idx}" ${chk ? 'checked' : ''} onchange="onChk(${idx},this)" title="Vérifié"><div class="lab">${esc(r.label)}${r.sub ? `<small>${esc(r.sub)}</small>` : ''}</div>
+        <div class="inp">${r.kind === 'date'
+          ? `<input type="date" id="in${idx}" value="${esc(disp)}" class="${isChanged(r) ? 'changed' : ''}" oninput="onIn(${idx},this)">`
+          : `<input type="text" inputmode="decimal" autocomplete="off" id="in${idx}" value="${esc(disp)}" placeholder="0" class="${isChanged(r) ? 'changed' : ''}" oninput="onIn(${idx},this)">`}
+          <div class="prev" id="pv${idx}">${prevHtml(r)}</div></div></div>`;
+    });
+    h += `</div></div>`;
+  });
+  if (!s.groups.length) h += '<p class="empty">Rien à mettre à jour ici.</p>';
+  $('main').innerHTML = h;
+  window.scrollTo(0, 0);
+}
+function onIn(idx, el) {
+  const r = ROWS[idx];
+  const v = r.kind === 'date' ? el.value : (parseFloat(String(el.value).replace(/\s/g, '').replace(',', '.')) || 0);
+  sp(D, r.path, v);
+  el.classList.toggle('changed', isChanged(r));
+  $('pv' + idx).innerHTML = prevHtml(r);
+  $('hinfo').innerHTML = `source : <b>${esc(SRC)}</b><br>${allDirtyCount()} modif. en attente · v${D._version || 0}`;
+  const chip = $('chips').children[cur]; if (chip) chip.classList.toggle('dirty', stepDirty(STEPS[cur]));
+}
+function go(d) { goto(Math.max(0, Math.min(STEPS.length - 1, cur + d))); }
+function goto(i) { cur = i; render(); }
+
+// ─── COURS LIVE (Yahoo Finance) ───────────────────────────
+const PROXIES = [u => `https://corsproxy.io/?${encodeURIComponent(u)}`, u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`];
+async function yfMeta(sym) {
+  const base = `https://query1.finance.yahoo.com/v8/finance/chart/${sym}?interval=1d&range=2d`;
+  for (const url of [base, ...PROXIES.map(p => p(base))]) {
+    try {
+      const res = await fetch(url, {signal: AbortSignal.timeout(6000)});
+      if (!res.ok) continue;
+      const meta = (await res.json())?.chart?.result?.[0]?.meta;
+      if (meta) return meta;
+    } catch(_) {}
+  }
+  return null;
+}
+async function getEurUsd() {
+  if (FX) return FX;
+  const m = await yfMeta('EURUSD=X');
+  FX = m?.regularMarketPrice || null;
+  if (FX) D.fxEurUsd = FX;
+  return FX;
+}
+async function fetchPrice(ticker) {
+  const t = ticker.trim().toUpperCase();
+  let cands;
+  if (t.includes('.') || t.includes('-')) cands = [t];
+  else if (['BTC','ETH','SOL','XRP','ADA','DOT','AVAX','MATIC','LINK','LTC'].includes(t)) cands = [`${t}-EUR`, `${t}-USD`];
+  else if (['XAU','GLD','GOLD','OR'].includes(t)) cands = ['XAUEUR=X', 'GC=F'];
+  else cands = [`${t}.PA`, `${t}.AS`, t];
+  for (const sym of cands) {
+    const meta = await yfMeta(sym); if (!meta) continue;
+    let p = meta.regularMarketPrice ?? meta.previousClose; if (!p) continue;
+    if (meta.currency === 'USD' && !sym.includes('EUR')) { const fx = await getEurUsd(); if (!fx) continue; p = p / fx; }
+    return p;
+  }
+  return null;
+}
+async function fetchLive() {
+  const s = STEPS[cur], btn = $('btnFetch');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Récupération…'; }
+  let ok = 0;
+  await Promise.allSettled(s.fetch.map(async it => {
+    const p = await fetchPrice(it.ticker);
+    if (p) { sp(D, it.path, Math.round(p * 10000) / 10000); ok++; }
+  }));
+  render();
+  toast(`⟳ ${ok}/${s.fetch.length} cours mis à jour${ok < s.fetch.length ? ' — saisis le reste à la main' : ''}`);
+}
+
+// ─── RÉCAP + ENREGISTREMENT ───────────────────────────────
+function renderRecap() {
+  let h = '', n = 0;
+  STEPS.forEach(s => {
+    const items = [];
+    s.groups.forEach(g => g.rows.forEach(r => {
+      if (!isChanged(r)) return;
+      const o = gp(ORIG, r.path), v = gp(D, r.path);
+      const fmt = x => r.kind === 'eur' ? fE(x) : r.kind === 'date' ? (x || '—') : String(Number(x) || 0).replace('.', ',');
+      items.push(`<div class="diff"><div class="l">${esc(r.label)}<small>${esc(g.title)}</small></div><div class="v"><s>${fmt(o)}</s> → <b>${fmt(v)}</b></div></div>`);
+      n++;
+    }));
+    if (items.length) h += `<div class="section"><div class="sec-head"><div class="sec-title">${s.icon} ${s.title}</div><div class="sec-sub">${items.length} modif.</div></div><div class="sec-body">${items.join('')}</div></div>`;
+  });
+  return `<p class="note">${n ? n + ' valeur(s) modifiée(s). Vérifie puis enregistre.' : 'Aucune modification en attente.'}</p>${h}
+    <div style="display:flex;flex-direction:column;gap:10px;margin-top:6px;">
+      <button class="btn primary" onclick="saveLocal()">💾 Réinjecter dans Patrimoine (stockage local)</button>
+      <button class="btn" onclick="downloadJSON()">⬇ Télécharger / partager le JSON</button>
+      <a class="btn" href="patrimoine_saisie.html" style="text-decoration:none;">↗ Ouvrir Patrimoine</a>
+    </div>
+    <p class="note" style="margin-top:12px;">« Réinjecter » écrit directement dans le stockage local de Patrimoine (fonctionne si les deux pages sont sur le même site / domaine). Sinon, télécharge le JSON puis utilise « Charger JSON » dans Patrimoine. Les calculs dérivés (valeur AV, SCPI, lignes bancaires synchronisées) sont recalculés à l'enregistrement.</p>`;
+}
+
+// Reproduit la logique de synchro de Patrimoine (syncInvToBank / avRecalc / usdCalc)
+function syncAll() {
+  const inv = D.investissements;
+  inv.assurance_vie.forEach(av => {
+    if (!Array.isArray(av.etfs)) av.etfs = [];
+    av.valeurActuelle = (av.fondsEuro || 0) + av.etfs.reduce((s, e) => s + (e.qte || 0) * (e.coursActuel || 0), 0);
+  });
+  D.scpi.forEach(r => { if ((r.parts || 0) > 0 && (r.pxActuel || 0) > 0) r.totalActuel = r.parts * r.pxActuel; });
+  const avB = inv.assurance_vie.find(a => a.assureur === 'Boursorama' || (a.nom || '').toLowerCase().includes('bourso'));
+  if (avB && D.boursorama[7]) D.boursorama[7].val = avB.valeurActuelle;
+  const avF = inv.assurance_vie.find(a => a.assureur === 'Fortuneo' || (a.nom || '').toLowerCase().includes('fortuneo'));
+  if (avF && D.fortuneo[3]) D.fortuneo[3].val = avF.valeurActuelle;
+  const tot = rows => rows.reduce((s, r) => s + (r.qte || 0) * (r.coursActuel || 0), 0);
+  if (D.fortuneo[5]) D.fortuneo[5].val = tot(inv.cto);
+  if (D.fortuneo[7]) D.fortuneo[7].val = tot(inv.pea);
+  const or = inv.revolut.find(r => r.ticker === 'XAU' || (r.nom || '').toLowerCase().includes('or'));
+  if (or && D.revolut[3]) D.revolut[3].val = or.qte * or.coursActuel;
+  const btc = inv.revolut.find(r => r.ticker === 'BTC' || (r.nom || '').toLowerCase().includes('bitcoin'));
+  if (btc && D.revolut[7]) D.revolut[7].val = btc.qte * btc.coursActuel;
+  if (D.natixis[0]) D.natixis[0].val = inv.epargne_entreprise.reduce((s, r) => s + (r.valeurActuelle || 0), 0);
+  // Compte USD → Revolut $ster
+  const us = inv.compte_usd;
+  if (us.length && D.revolut[2] && us.some(r => (r.soldeUSD || 0) > 0)) {
+    const fxOf = r => r.fxManuel > 0 ? r.fxManuel : (D.fxEurUsd > 0 ? D.fxEurUsd : 0);
+    if (us.every(r => !(r.soldeUSD > 0) || fxOf(r) > 0)) {
+      D.revolut[2].val = us.reduce((s, r) => {
+        const fx = fxOf(r); if (!(r.soldeUSD > 0) || !(fx > 0)) return s;
+        const [y, m, d] = String(r.dateSolde || '').split('-').map(Number);
+        let jours = 0;
+        if (y && m && d) { const n = new Date(); jours = Math.max(0, Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(y, m - 1, d)) / 86400000)); }
+        return s + (r.soldeUSD * Math.pow(1 + (r.apy || 0) / 100, jours / 365)) / fx;
+      }, 0);
+    }
+  }
+}
+function finalize() {
+  syncAll();
+  D._version = (D._version || 0) + 1;
+  D._majAssistant = new Date().toISOString();
+}
+function saveLocal() {
+  if (!allDirtyCount() && !confirm('Aucune modification. Enregistrer quand même (la version sera incrémentée) ?')) return;
+  if (!SRC.startsWith('données locales') && !confirm('Les données viennent d\'un fichier : elles vont REMPLACER celles du stockage local de Patrimoine. Continuer ?')) return;
+  finalize();
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify(D));
+  } catch(e) { toast('❌ Écriture locale impossible — télécharge le JSON'); return; }
+  ORIG = clone(D); SRC = 'données locales Patrimoine'; resetChecks();
+  toast('✓ Réinjecté dans Patrimoine (v' + D._version + ') — rouvre/recharge la page Patrimoine');
+  render();
+}
+async function downloadJSON() {
+  finalize();
+  const out = clone(D); out._exportDate = new Date().toISOString();
+  const json = JSON.stringify(out, null, 2);
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  const fname = `patrimoine_v${D._version}_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.json`;
+  const blob = new Blob([json], {type: 'application/json'});
+  ORIG = clone(D); resetChecks();
+  if (navigator.canShare && navigator.canShare({files: [new File([blob], fname, {type: 'application/json'})]})) {
+    try { await navigator.share({title: 'Patrimoine — MAJ', files: [new File([blob], fname, {type: 'application/json'})]}); toast('✓ Partagé : ' + fname); render(); return; }
+    catch(e) { if (e.name === 'AbortError') { render(); return; } }
+  }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = fname; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  toast('✓ JSON exporté : ' + fname);
+  render();
+}
+
+init();
+</script>
+</body>
+</html>
