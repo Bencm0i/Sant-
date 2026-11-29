@@ -126,6 +126,7 @@ body {
   flex-shrink: 0;
 }
 .logo span { color: var(--muted); font-weight: 700; }
+.codever{font-family:'DM Mono',monospace;font-size:9px;font-weight:400;letter-spacing:.5px;color:var(--muted);margin-top:1px;}
 .version-badge {
   font-family: 'DM Mono', monospace;
   font-size: 12px;
@@ -1243,7 +1244,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
 
 <!-- ═══ HEADER ═══ -->
 <div class="header">
-  <div class="logo">PAT<span>.</span>SAISIE</div>
+  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.1 · 29/11/2026 · CàT</div></div>
   <div class="header-btns">
     <span class="version-badge" id="versionBadge" title="numéro de version des données — sert à comparer rapidement PC et smartphone">v0</span>
     <span class="save-status" id="saveStatus">✓ Copié</span>
@@ -3809,6 +3810,7 @@ function initLastJsonInfo() {
 function getJSON() {
   const out = JSON.parse(JSON.stringify(DATA));
   out._exportDate = new Date().toISOString();
+  out._codeVersion = "saisie v2.1";
   return JSON.stringify(out, null, 2);
 }
 
