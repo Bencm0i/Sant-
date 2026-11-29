@@ -241,6 +241,10 @@ function buildSteps() {
   D.livrets.lignes.forEach((r, i) => {
     lrows.push({label: (r.nom || 'Livret') + (r.banque ? ' · ' + r.banque : ''), sub:'Taux brut (%)', path:['livrets','lignes',i,'tauxBrut'], kind:'num', step:'0.01'});
     if (!r.src) lrows.push({label: (r.nom || 'Livret') + ' — montant', path:['livrets','lignes',i,'montant'], kind:'eur'});
+    if (r.cat) {
+      lrows.push({label: (r.nom || 'Compte à terme') + ' — ouverture', path:['livrets','lignes',i,'dateOuverture'], kind:'date'});
+      lrows.push({label: (r.nom || 'Compte à terme') + ' — échéance', path:['livrets','lignes',i,'dateEcheance'], kind:'date'});
+    }
   });
   if (lrows.length) gl.push({title:'Taux des livrets', rows: lrows});
   const erows = [];

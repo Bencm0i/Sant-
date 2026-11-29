@@ -1340,13 +1340,13 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
         <input type="number" id="lv-impot-defaut" step="0.1" min="0" max="100" inputmode="decimal" autocomplete="off" oninput="lvSetDefault(this.value)">
       </div>
       <div id="lv-totaux"></div>
-      <p style="color:var(--muted);font-size:10px;margin-top:10px;line-height:1.5;">Les montants sont repris de l’onglet Banques. Taux net = taux brut × (1 − imposition). Une ligne dont l’imposition est vide utilise la valeur par défaut ; Livret A et LDDS sont préréglés à 0 % (exonérés).</p>
+      <p style="color:var(--muted);font-size:10px;margin-top:10px;line-height:1.5;">Les montants sont repris de l’onglet Banques (les comptes à terme se saisissent directement ici et sont comptés dans les KPI). Taux net = taux brut × (1 − imposition). Une ligne dont l’imposition est vide utilise la valeur par défaut ; Livret A et LDDS sont préréglés à 0 % (exonérés).</p>
     </div>
   </div>
   <div class="section">
     <div class="section-head">
       <div class="section-title">💰 Livrets &amp; €ster</div>
-      <button class="mini-btn" style="width:auto;margin:0;padding:5px 12px;" onclick="lvAdd()">＋</button>
+      <div style="display:flex;gap:6px;"><button class="mini-btn" style="width:auto;margin:0;padding:5px 12px;border-style:solid;font-size:11px;" onclick="lvAddCat()" title="Ajouter un compte à terme">＋ CàT</button><button class="mini-btn" style="width:auto;margin:0;padding:5px 12px;" onclick="lvAdd()">＋</button></div>
     </div>
     <div class="section-body" id="body-livrets"></div>
   </div>
@@ -1743,6 +1743,7 @@ let DATA = {
       {nom:"LDDS",type:"LDDS",banque:"Fortuneo",src:"fortuneo:2",montant:0,tauxBrut:0,impot:0},
       {nom:"Livret+",type:"Livret+",banque:"Fortuneo",src:"fortuneo:1",montant:0,tauxBrut:0,impot:null},
       {nom:"€ster",type:"€ster",banque:"Revolut",src:"revolut:1",montant:0,tauxBrut:0,impot:null},
+      {nom:"Compte à terme",type:"CAT",banque:"Boursorama",src:"",montant:0,tauxBrut:0,impot:null,cat:true,dateOuverture:"",dateEcheance:""},
     ],
   },
   boursorama:[
@@ -2058,7 +2059,7 @@ function pubCollect(inclLivrets) {
 
   if (inclLivrets) cats.push({ key:'livrets', title:'Livrets & épargne', lines: (inv.epargne_bloquee || []).map(r => ({
     label: r.type || r.nom, val: r.montant || 0, cost: 0, perf: null, taux: r.tauxAnnuel || null
-  })).filter(x => x.val > 0) });
+  })).filter(x => x.val > 0).concat(lvCatLines().map(r => ({ label:'Compte à terme', val: lvMontant(r), cost: 0, perf: null, taux: r.tauxBrut || null })).filter(x => x.val > 0)) });
 
   return cats.filter(c => c.lines.length);
 }
@@ -2840,8 +2841,17 @@ function lvEnsure() {
         {nom:"Livret+",type:"Livret+",banque:"Boursorama",src:"boursorama:2",montant:0,tauxBrut:0,impot:null});
     }
   }
+  if (!DATA.livrets.migCatBourso) {
+    DATA.livrets.migCatBourso = true;
+    if (!DATA.livrets.lignes.some(r => r.cat)) {
+      DATA.livrets.lignes.push({nom:"Compte à terme",type:"CAT",banque:"Boursorama",src:"",montant:0,tauxBrut:0,impot:null,cat:true,dateOuverture:"",dateEcheance:""});
+    }
+  }
   return DATA.livrets;
 }
+// Comptes à terme (bloqués jusqu'à échéance) — pris en compte dans les KPI
+function lvCatLines() { return lvEnsure().lignes.filter(r => r.cat); }
+function lvCatTotal() { return lvCatLines().reduce((s, r) => s + lvMontant(r), 0); }
 function lvMontant(r) {
   if (r.src) {
     const [b, i] = r.src.split(':');
@@ -2872,7 +2882,7 @@ function renderLivrets() {
     return `
     <div class="card" style="margin-bottom:10px;">
       <div class="card-head">
-        <span class="card-title-sm">${lvEsc(r.nom) || 'Livret'}${r.banque ? ` <span class="badge">${lvEsc(r.banque)}</span>` : ''}</span>
+        <span class="card-title-sm">${lvEsc(r.nom) || 'Livret'}${r.cat ? ' <span class="badge gold">🔒 bloqué</span>' : ''}${r.banque ? ` <span class="badge">${lvEsc(r.banque)}</span>` : ''}</span>
         <button class="del-btn" onclick="delLivret(${i})">✕</button>
       </div>
       <div class="card-body">
@@ -2893,6 +2903,11 @@ function renderLivrets() {
               oninput="lvSet(${i},'impot',this.value,'impot')"></div>
           <div class="form-field"><label class="lbl">Taux net (%)</label>
             <div id="lv-tn-${i}" style="padding:9px 0;color:var(--green);font-weight:500;"></div></div>
+          ${r.cat ? `<div class="form-field"><label class="lbl">Date d'ouverture</label>
+            <input type="date" value="${lvEsc(r.dateOuverture)}" oninput="lvSet(${i},'dateOuverture',this.value,'text')"></div>
+          <div class="form-field"><label class="lbl">Échéance</label>
+            <input type="date" value="${lvEsc(r.dateEcheance)}" oninput="lvSet(${i},'dateEcheance',this.value,'text')"></div>
+          <div class="form-field full"><div id="lv-cat-${i}" style="font-size:11px;color:var(--muted);line-height:1.5;"></div></div>` : ''}
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-top:4px;padding-top:10px;border-top:1px solid var(--border);">
           ${stat('Brut / an', 'lv-ba-' + i)}${stat('Net / an', 'lv-na-' + i)}
@@ -2916,6 +2931,18 @@ function lvRecalc() {
     set('lv-na-' + i, lvEur(k.netAn));
     set('lv-bm-' + i, lvEur(k.brutMois));
     set('lv-nm-' + i, lvEur(k.netMois));
+    if (r.cat) {
+      let txt = '🔒 Capital bloqué jusqu\'à l\'échéance.';
+      if (r.dateEcheance) {
+        const jr = Math.ceil((new Date(r.dateEcheance + 'T00:00:00') - new Date(new Date().toISOString().slice(0,10) + 'T00:00:00')) / 86400000);
+        txt = jr > 0 ? `🔒 Échéance dans ${jr} j (${new Date(r.dateEcheance).toLocaleDateString('fr-FR')}).` : '✓ Échéance atteinte — capital disponible.';
+        if (r.dateOuverture) {
+          const dur = (new Date(r.dateEcheance) - new Date(r.dateOuverture)) / 86400000;
+          if (dur > 0 && k.tb > 0) txt += ` Intérêts sur la durée (${Math.round(dur)} j) : ≈ ${lvEur(k.m * k.tb / 100 * dur / 365)} brut · ${lvEur(k.m * k.tn / 100 * dur / 365)} net.`;
+        }
+      }
+      set('lv-cat-' + i, txt);
+    }
     T.m += k.m; T.brutAn += k.brutAn; T.netAn += k.netAn; T.brutMois += k.brutMois; T.netMois += k.netMois;
   });
   document.querySelectorAll('.lv-impot-input').forEach(inp => { inp.placeholder = 'défaut : ' + L.impotDefaut; });
@@ -2952,6 +2979,11 @@ function lvSetDefault(raw) {
 }
 function lvAdd() {
   lvEnsure().lignes.push({nom:'',type:'Autre',banque:'',src:'',montant:0,tauxBrut:0,impot:null});
+  renderLivrets();
+  autoSave();
+}
+function lvAddCat() {
+  lvEnsure().lignes.push({nom:'Compte à terme',type:'CAT',banque:'Boursorama',src:'',montant:0,tauxBrut:0,impot:null,cat:true,dateOuverture:'',dateEcheance:''});
   renderLivrets();
   autoSave();
 }
@@ -3709,7 +3741,7 @@ function autoSave() {
       const avSyncVal = (DATA.investissements?.assurance_vie||[]).filter(r=>r.assureur==='Boursorama'||r.nom?.toLowerCase().includes('bourso')||r.assureur==='Fortuneo'||r.nom?.toLowerCase().includes('fortuneo')).reduce((s,r)=>s+(r.valeurActuelle||0),0);
       const ebVal   = (DATA.investissements?.epargne_bloquee||[]).reduce((s,r)=>s+(r.montant||0),0);
       const immoVal = (DATA.immobilier?.p1?.valeur||0) + (DATA.immobilier?.p2?.valeur||0) + (DATA.immobilier?.p3?.valeur||0);
-      const grandTotal = bTotal + scpiVal + (DATA.maison||0) + (DATA.especeCache||0) + (avVal - avSyncVal) + ebVal + immoVal + heritageTotal();
+      const grandTotal = bTotal + scpiVal + (DATA.maison||0) + (DATA.especeCache||0) + (avVal - avSyncVal) + ebVal + lvCatTotal() + immoVal + heritageTotal();
       if (grandTotal > 100) {
         const maxATH = (DATA.ath||[]).reduce((mx,r)=>Math.max(mx,r.val||0),0);
         if (grandTotal > maxATH) {
@@ -4221,6 +4253,7 @@ window.addEventListener('DOMContentLoaded', () => {
       .reduce((s,r) => s+(r.valeurActuelle||0), 0);
     const avValNonSync = avVal - avSyncVal;
     const ebVal  = DATA.investissements.epargne_bloquee.reduce((s,r) => s+(r.montant||0), 0);
+    const catVal = lvCatTotal(); // comptes à terme (onglet Livrets)
 
     const scpiVal = (DATA.scpi||[]).reduce((s,r) => s+(r.totalActuel || (r.parts||0)*(r.pxActuel||0) || 0), 0);
     const scpiPrix= (DATA.scpi||[]).reduce((s,r) => s+(r.parts||0)*(r.pxAchat||0), 0);
@@ -4254,7 +4287,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }, 0), 0);
 
     const heritageVal = heritageTotal();
-    const grandTotal = banquesTotal + scpiVal + maison + liquide + avValNonSync + ebVal + immoTotal + heritageVal;
+    const grandTotal = banquesTotal + scpiVal + maison + liquide + avValNonSync + ebVal + catVal + immoTotal + heritageVal;
 
     const pmvPEA  = peaVal - peaPR;
     const pmvCTO  = ctoVal - ctoPR;
@@ -4317,11 +4350,11 @@ window.addEventListener('DOMContentLoaded', () => {
     const nonInvestiTotal = nonInvestiLines.reduce((s,r) => s + r.val, 0);
 
     // ── NOUVEAU : Total investi hors immo (PEA+CTO+Revolut invest+PEE+AV+SCPI, hors immobilier et hors liquidités)
-    const investiHorsImmo = peaVal + ctoVal + revInvVal + eeVal + avVal + scpiVal + ebVal;
+    const investiHorsImmo = peaVal + ctoVal + revInvVal + eeVal + avVal + scpiVal + ebVal + catVal;
 
     return {
       grandTotal, heritageVal, banquesTotal, boursoTotal, fortuneoTotal, revolutTotal, natixisTotal,
-      scpiVal, scpiPrix, scpiCR, scpiLoyersPercus, maison, liquide, eeVal, avVal, avValNonSync, avSyncVal, ebVal, avVers,
+      scpiVal, scpiPrix, scpiCR, scpiLoyersPercus, maison, liquide, eeVal, avVal, avValNonSync, avSyncVal, ebVal, catVal, avVers,
       peaVal, peaPR, ctoVal, ctoPR, revInvVal, revInvPR, eePR,
       btcVal, btcPR, orVal, orPR,
       ccBourso, ccFortuneo, ccRevolut, ccEspeces, ccLivrets, ccTotal,
@@ -4354,7 +4387,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { label:'SCPI', value: fmtK(k.scpiVal), cls:'gold', sub:'Pierre-papier' },
       { label:'Immobilier direct', value: fmtK(k.maison), cls:'', sub:'Résidence principale' },
       // ── MODIFIÉ : Épargne bloquée + Natixis PEE
-      { label:'Épargne bloquée & Natixis', value: fmtK(k.ebVal + k.eeVal), cls:'', sub:'Livrets réglementés · PEE/PERCO' },
+      { label:'Épargne bloquée & Natixis', value: fmtK(k.ebVal + k.catVal + k.eeVal), cls:'', sub:'Livrets réglementés · Compte à terme · PEE/PERCO' },
       // ── MODIFIÉ : P/MV hors SCPI (1re card)
       { label:'P/MV hors SCPI', value: (pmvHorsSCPI>=0?'+':'')+fmtK(pmvHorsSCPI), cls:pmvHorsSCPI>=0?'green':'red', sub:'PEA · CTO · Revolut · EE · AV' },
       // P/MV tout (2e card)
@@ -4379,6 +4412,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { label:'Natixis / PEE',   val: k.natixisTotal,  color:'#c05a5a', icon:'🏢', sub:'Épargne Entreprise' },
       { label:'Assur. Vie',      val: k.avValNonSync,   color:'#4df0c8', icon:'🛡️', sub:'Contrats hors banques' },
       { label:'Ép. Bloquée',     val: k.ebVal,         color:'#8b9fba', icon:'🔒' },
+      { label:'Compte à terme',  val: k.catVal,        color:'#9fb0c8', icon:'🔒', sub:'Boursorama — bloqué jusqu’à échéance' },
       { label:'Espèces',         val: k.liquide,       color:'#6b7585', icon:'💵' },
       { label:'SCPI',            val: k.scpiVal,       color:'#a855f7', icon:'🏢', sub:'Parts × prix actuel' },
       { label:'Résidence principale', val: k.maison,   color:'#e8c96e', icon:'🏠' },
@@ -4985,7 +5019,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // Base = actifs financiers (hors immobilier). Sans risque : comptes courants, livrets, espèces, épargne bloquée.
     // En risque : PEA, CTO, Revolut investi (BTC, Or…), PEE, assurance vie, SCPI.
     const ageVal = (DATA.age !== null && DATA.age !== undefined && isFinite(DATA.age)) ? Math.max(0, Math.min(100, DATA.age)) : null;
-    const srReel   = (k.ccTotal || 0) + (k.ebVal || 0);
+    const srReel   = (k.ccTotal || 0) + (k.ebVal || 0) + (k.catVal || 0);
     const rkReel   = (k.peaVal||0) + (k.ctoVal||0) + (k.revInvVal||0) + (k.eeVal||0) + (k.avVal||0) + (k.scpiVal||0);
     const baseFin  = srReel + rkReel;
     const pctSRReel = baseFin > 0 ? srReel / baseFin * 100 : null;
@@ -5071,7 +5105,7 @@ window.addEventListener('DOMContentLoaded', () => {
         <div style="margin-top:8px;font-size:12px;font-weight:700;color:${verdictCol};">${verdict}</div>
         ${sens ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${sens}</div>` : ''}
         ${conseilsHTML}
-        <div style="font-size:9px;color:var(--muted);margin-top:8px;line-height:1.5;">Sans risque = comptes courants, livrets, espèces, épargne bloquée. En risque = PEA, CTO, Revolut investi (BTC, Or…), PEE, assurance vie, SCPI.</div>
+        <div style="font-size:9px;color:var(--muted);margin-top:8px;line-height:1.5;">Sans risque = comptes courants, livrets, espèces, épargne bloquée, compte à terme. En risque = PEA, CTO, Revolut investi (BTC, Or…), PEE, assurance vie, SCPI.</div>
       </div>`;
     }
 
@@ -5093,6 +5127,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { l:'Immobilier', v:k.immoAll,       c:'#e8c96e' },
       { l:'Assur. Vie', v:k.avValNonSync,  c:'#4df0c8' },
       { l:'Ép. Bloquée',v:k.ebVal,         c:'#8b9fba' },
+      { l:'Compte à terme',v:k.catVal,     c:'#9fb0c8' },
       { l:'Espèces',    v:k.liquide,       c:'#6b7585' },
     ].filter(x => x.v > 0);
 
@@ -5127,7 +5162,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
     byRisk[3] += k.scpiVal + k.eeVal;
     byRisk[2] += k.avVal + k.immoAll;
-    byRisk[1] += k.ebVal + k.liquide;
+    byRisk[1] += k.ebVal + k.catVal + k.liquide;
 
     const labels = ['R1 Sécurisé','R2 Prudent','R3 Équilibré','R4 Dynamique','R5 Offensif','R6 Spéculatif','R7 Très risqué'];
     const colors = ['#5aab7a','#4df0c8','#7eb8d4','#c8a96e','#e8c96e','#d4875a','#c05a5a'];
@@ -5185,6 +5220,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (k.avVal   > 0)  items[2].push({ label:'Assurance Vie',                     val:k.avVal });
     if (k.immoAll > 0)  items[2].push({ label:'Immobilier (résidence + locatif)',  val:k.immoAll });
     if (k.ebVal   > 0)  items[1].push({ label:'Épargne bloquée',                   val:k.ebVal });
+    if (k.catVal  > 0)  items[1].push({ label:'Compte à terme (bloqué)',           val:k.catVal });
     if (k.liquide > 0)  items[1].push({ label:'Espèces / Liquidités',              val:k.liquide });
 
     const total = levels.reduce((s,lv) => s + items[lv.n].reduce((ss,i)=>ss+i.val,0), 0);
@@ -5601,6 +5637,7 @@ window.addEventListener('DOMContentLoaded', () => {
     push('  dont SCPI : ' + fmtE(k.scpiVal));
     push('  dont assurance-vie (hors contrats synchronisés banque) : ' + fmtE(k.avValNonSync));
     push('  dont épargne bloquée (Livrets saisis en Investissements) : ' + fmtE(k.ebVal));
+    push('  dont compte à terme Boursorama (bloqué jusqu\'à échéance) : ' + fmtE(k.catVal));
     push('Plus/moins-value totale (hors immobilier) : ' + fmtE(k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvEE + k.pmvAV + k.pmvSCPI));
     push('Revenu mensuel net : ' + fmtE(k.revenu) + '  (salaire ' + fmtE(k.revenuSalaire) + ' + locatif ' + fmtE(k.revenuLocatif) + ')');
     push('Dépenses mensuelles : ' + fmtE(k.depMens));
