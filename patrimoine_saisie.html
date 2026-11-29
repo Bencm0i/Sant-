@@ -1244,7 +1244,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
 
 <!-- ═══ HEADER ═══ -->
 <div class="header">
-  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.3 · 29/11/2026 · CàT KPI 1-3-5</div></div>
+  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.4 · 29/11/2026 · CàT échéance + gain</div></div>
   <div class="header-btns">
     <span class="version-badge" id="versionBadge" title="numéro de version des données — sert à comparer rapidement PC et smartphone">v0</span>
     <span class="save-status" id="saveStatus">✓ Copié</span>
@@ -2171,6 +2171,14 @@ function renderGains() {
        : '<p style="color:var(--muted);font-size:11px;">Aucun revenu saisi (taux des livrets, loyers SCPI / immobilier, APY du compte USD).</p>')
     + `</div></div>`;
 
+  const catG = lvCatLines().filter(r => r.cat && lvMontant(r) > 0).map(r => ({ r, i: lvCatInfo(r) }));
+  if (catG.length) {
+    const dF2 = d => d ? d.toLocaleDateString('fr-FR') : 'échéance ?';
+    const totG = catG.reduce((s, x) => s + (x.i.gNet || 0), 0);
+    html += `<div class="section"><div class="section-head"><div class="section-title">🔒 Compte à terme — gain à l'échéance</div><span class="badge green">${E0(totG)}</span></div><div class="section-body">`
+      + catG.map(({ r, i }) => row(lvEsc(r.nom) || 'Compte à terme', `Capital ${E0(i.c.m)} · échéance ${dF2(i.ech)}${i.jr > 0 ? ' (dans ' + i.jr + ' j)' : ''}`, i.gNet !== null ? '+' + E0(i.gNet) : '—', 'var(--green)', i.gBrut !== null ? E0(i.gBrut) + ' brut' : '')).join('')
+      + `<p style="font-size:10px;color:var(--muted);margin-top:8px;line-height:1.5;">Gain net versé à l'échéance, non compté dans les revenus mensuels (capital bloqué jusqu'à la date).</p></div></div>`;
+  }
   html += `<div class="section accent-blue"><div class="section-head"><div class="section-title">📈 Gains estimés — placements de marché</div><span class="badge gold">${E0(totEstimes)}</span></div><div class="section-body">`
     + (pockets.length ? pockets.map(p => {
         const pPct = p.cout > 0 ? p.gain / p.cout * 100 : 0;
@@ -2851,6 +2859,20 @@ function lvEnsure() {
 // Comptes à terme (bloqués jusqu'à échéance) — pris en compte dans les KPI
 // Comptes à terme + toute ligne de livret saisie à la main (sans lien Banques) : sinon ces montants ne seraient comptés nulle part
 function lvCatLines() { return lvEnsure().lignes.filter(r => r.cat || !r.src); }
+// Échéance et gain d'un compte à terme (intérêts simples sur la durée ouverture → échéance ; sans date d'ouverture : de aujourd'hui → échéance)
+function lvCatInfo(r) {
+  const c = lvCalc(r);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const ech = r.dateEcheance ? new Date(r.dateEcheance + 'T00:00:00') : null;
+  const ouv = r.dateOuverture ? new Date(r.dateOuverture + 'T00:00:00') : null;
+  const jr = ech ? Math.ceil((ech - today) / 86400000) : null;
+  let dur = null, approx = false;
+  if (ech && ouv && ech > ouv) dur = (ech - ouv) / 86400000;
+  else if (ech && jr > 0) { dur = jr; approx = true; }
+  const gBrut = dur > 0 ? c.m * c.tb / 100 * dur / 365 : null;
+  const gNet  = dur > 0 ? c.m * c.tn / 100 * dur / 365 : null;
+  return { c, ech, ouv, jr, dur, approx, gBrut, gNet };
+}
 function lvCatTotal() { return lvCatLines().reduce((s, r) => s + lvMontant(r), 0); }
 function lvMontant(r) {
   if (r.src) {
@@ -3810,7 +3832,7 @@ function initLastJsonInfo() {
 function getJSON() {
   const out = JSON.parse(JSON.stringify(DATA));
   out._exportDate = new Date().toISOString();
-  out._codeVersion = "saisie v2.3";
+  out._codeVersion = "saisie v2.4";
   return JSON.stringify(out, null, 2);
 }
 
@@ -5039,6 +5061,34 @@ window.addEventListener('DOMContentLoaded', () => {
     const rkReel   = (k.peaVal||0) + (k.ctoVal||0) + (k.revInvVal||0) + (k.eeVal||0) + (k.avVal||0) + (k.scpiVal||0);
     const baseFin  = srReel + rkReel;
     const pctSRReel = baseFin > 0 ? srReel / baseFin * 100 : null;
+    // ── CARD COMPTE À TERME : échéance + gain à l'échéance ──
+    const catEchL = lvCatLines().filter(r => r.cat && lvMontant(r) > 0).map(r => ({ r, i: lvCatInfo(r) }));
+    let catEchCard = '';
+    if (catEchL.length) {
+      const dF = d => d ? d.toLocaleDateString('fr-FR', {day:'2-digit', month:'long', year:'numeric'}) : '—';
+      const totNet = catEchL.reduce((s, x) => s + (x.i.gNet || 0), 0);
+      const nextE = catEchL.filter(x => x.i.ech).sort((a, b) => a.i.ech - b.i.ech)[0];
+      const rowsH = catEchL.map(({ r, i }) => `
+        <div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.05);">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+            <span style="font-size:12px;color:var(--text);">${r.nom || 'Compte à terme'} <span style="font-size:9px;color:var(--muted);">${r.banque || ''}</span></span>
+            <span style="font-family:'Syne',sans-serif;font-size:12px;font-weight:700;color:#9fb0c8;">${fmt(i.c.m)}</span>
+          </div>
+          <div style="font-size:10px;color:var(--muted);margin-top:3px;line-height:1.6;">
+            ${i.ech ? `Échéance : <b style="color:var(--text);">${dF(i.ech)}</b> · ${i.jr > 0 ? 'dans ' + i.jr + ' j' : '✓ atteinte'}` : '⚠ Date d\'échéance non renseignée (onglet Livrets)'}<br>
+            Taux ${i.c.tb.toFixed(2).replace('.', ',')}% brut → ${i.c.tn.toFixed(2).replace('.', ',')}% net${i.approx ? ' · <i>durée comptée depuis aujourd\'hui (pas de date d\'ouverture)</i>' : ''}<br>
+            ${i.gNet !== null ? `Gain à l'échéance : <b style="color:var(--green);">+${fmt(i.gNet)} net</b> (${fmt(i.gBrut)} brut) · capital + gain net : <b style="color:var(--text);">${fmt(i.c.m + i.gNet)}</b>` : 'Gain à l\'échéance : renseigner taux et dates'}
+          </div>
+        </div>`).join('');
+      catEchCard = `
+      <div class="kpi-card full" style="border-top:2px solid #9fb0c8;">
+        <div class="kpi-card-label">🔒 Compte à terme — échéance &amp; gain</div>
+        <div class="kpi-card-value green">${totNet > 0 ? '+' + fmt(totNet) : '—'}</div>
+        <div class="kpi-card-sub">Gain net à l'échéance${nextE ? ' · prochaine échéance le ' + dF(nextE.i.ech) + (nextE.i.jr > 0 ? ' (dans ' + nextE.i.jr + ' j)' : '') : ''}</div>
+        <div style="margin-top:8px;">${rowsH}</div>
+        <div class="kpi-card-sub" style="margin-top:6px;">Intérêts simples sur la durée ouverture → échéance, nets d'imposition (30 % par défaut, modifiable dans Livrets).</div>
+      </div>`;
+    }
     let ageCard;
     if (ageVal === null) {
       ageCard = `
@@ -5130,7 +5180,7 @@ window.addEventListener('DOMContentLoaded', () => {
         <div class="kpi-card-label">${c.label}</div>
         <div class="kpi-card-value ${c.cls}">${c.value}</div>
         <div class="kpi-card-sub">${c.sub}</div>
-      </div>`).join('') + ageCard;
+      </div>`).join('') + ageCard + catEchCard;
   }
 
   function renderChartPatrimoine(k) {
