@@ -1244,7 +1244,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
 
 <!-- ═══ HEADER ═══ -->
 <div class="header">
-  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.2 · 29/11/2026 · CàT dans KPI</div></div>
+  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.3 · 29/11/2026 · CàT KPI 1-3-5</div></div>
   <div class="header-btns">
     <span class="version-badge" id="versionBadge" title="numéro de version des données — sert à comparer rapidement PC et smartphone">v0</span>
     <span class="save-status" id="saveStatus">✓ Copié</span>
@@ -2849,7 +2849,8 @@ function lvEnsure() {
   return DATA.livrets;
 }
 // Comptes à terme (bloqués jusqu'à échéance) — pris en compte dans les KPI
-function lvCatLines() { return lvEnsure().lignes.filter(r => r.cat); }
+// Comptes à terme + toute ligne de livret saisie à la main (sans lien Banques) : sinon ces montants ne seraient comptés nulle part
+function lvCatLines() { return lvEnsure().lignes.filter(r => r.cat || !r.src); }
 function lvCatTotal() { return lvCatLines().reduce((s, r) => s + lvMontant(r), 0); }
 function lvMontant(r) {
   if (r.src) {
@@ -3809,7 +3810,7 @@ function initLastJsonInfo() {
 function getJSON() {
   const out = JSON.parse(JSON.stringify(DATA));
   out._exportDate = new Date().toISOString();
-  out._codeVersion = "saisie v2.2";
+  out._codeVersion = "saisie v2.3";
   return JSON.stringify(out, null, 2);
 }
 
@@ -4349,6 +4350,8 @@ window.addEventListener('DOMContentLoaded', () => {
     // Ajouter espèces
     if (liquide > 0) nonInvestiLines.push({ bank: 'Divers', label: 'Espèces / Liquide', val: liquide });
     const nonInvestiTotal = nonInvestiLines.reduce((s,r) => s + r.val, 0);
+    // Comptes à terme : affichés dans la carte « Reste non investi » mais hors liquidité disponible (Poches), car bloqués
+    const nonInvestiCatLines = lvCatLines().map(r => ({ bank: 'Compte à terme', label: (r.nom || 'Compte à terme') + ' (bloqué)', val: lvMontant(r) })).filter(x => x.val > 0);
 
     // ── NOUVEAU : Total investi hors immo (PEA+CTO+Revolut invest+PEE+AV+SCPI, hors immobilier et hors liquidités)
     const investiHorsImmo = peaVal + ctoVal + revInvVal + eeVal + avVal + scpiVal + ebVal + catVal;
@@ -4362,7 +4365,7 @@ window.addEventListener('DOMContentLoaded', () => {
       pmvPEA, pmvCTO, pmvRev, pmvEE, pmvAV, pmvSCPI,
       depMens, revenu, revenuSalaire, revenuLocatif, immoLoyerMens, scpiLoyerMens, txEpargne, moisLiberte, moisLiberteSansMaison,
       hypRendementNominal, rendementAuto, rendementForce, hypInflation, rendementReel, patrimoineMobilisable, depAnnuelle, anneesIndependanceReel,
-      nonInvestiTotal, nonInvestiLines, investiHorsImmo,
+      nonInvestiTotal, nonInvestiLines, nonInvestiCatLines, investiHorsImmo,
       immoTotal, immoP1Val, immoP2Val, immoP3Val, immoAll: maison + immoTotal,
     };
   }
@@ -4661,9 +4664,10 @@ window.addEventListener('DOMContentLoaded', () => {
       </div>`;
 
     // ── CARD RESTE NON INVESTI ──────────────────────────────────────
-    const niPct = k.grandTotal > 0 ? k.nonInvestiTotal / k.grandTotal * 100 : 0;
-    const BANK_COLORS = { boursorama:'#7eb8d4', fortuneo:'#5aab7a', revolut:'#c8a96e', natixis:'#c05a5a', 'Épargne réglementée':'#8b9fba', 'Divers':'#6b7585' };
-    const niDetailHTML = k.nonInvestiLines.map(d => {
+    const niTotalAff = k.nonInvestiTotal + k.catVal;
+    const niPct = k.grandTotal > 0 ? niTotalAff / k.grandTotal * 100 : 0;
+    const BANK_COLORS = { 'Compte à terme':'#9fb0c8', boursorama:'#7eb8d4', fortuneo:'#5aab7a', revolut:'#c8a96e', natixis:'#c05a5a', 'Épargne réglementée':'#8b9fba', 'Divers':'#6b7585' };
+    const niDetailHTML = k.nonInvestiLines.concat(k.nonInvestiCatLines || []).map(d => {
       const c = BANK_COLORS[d.bank] || '#6b7585';
       return `<div style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.04);">
         <span style="width:8px;height:8px;border-radius:50%;background:${c};flex-shrink:0;display:inline-block;"></span>
@@ -4675,7 +4679,7 @@ window.addEventListener('DOMContentLoaded', () => {
       </div>`;
     }).join('') + `<div style="display:flex;justify-content:space-between;padding-top:8px;margin-top:2px;">
       <span style="font-family:'Syne',sans-serif;font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);">TOTAL NON INVESTI</span>
-      <span style="font-family:'Syne',sans-serif;font-size:15px;font-weight:800;color:#8b9fba;">${fmt(k.nonInvestiTotal)}</span>
+      <span style="font-family:'Syne',sans-serif;font-size:15px;font-weight:800;color:#8b9fba;">${fmt(niTotalAff)}</span>
     </div>`;
     const niCard = `
       <div class="kpi-card full" style="cursor:pointer;border-top:2px solid #8b9fba;" onclick="this.querySelector('.ni-detail').style.display=this.querySelector('.ni-detail').style.display==='none'?'block':'none';">
@@ -4683,8 +4687,8 @@ window.addEventListener('DOMContentLoaded', () => {
           <div class="kpi-card-label">Reste non investi <span style="font-size:9px;color:var(--muted);margin-left:4px;">▾ détail</span></div>
           <span style="font-size:9px;color:var(--muted);font-family:'DM Mono',monospace;">${niPct.toFixed(1)}% du patrimoine</span>
         </div>
-        <div class="kpi-card-value" style="color:#8b9fba;">${fmt(k.nonInvestiTotal)}</div>
-        <div class="kpi-card-sub">Courant · Livret A · LDDS · Livrets fiscalisés · Espèces</div>
+        <div class="kpi-card-value" style="color:#8b9fba;">${fmt(niTotalAff)}</div>
+        <div class="kpi-card-sub">Courant · Livret A · LDDS · Livrets fiscalisés · Compte à terme · Espèces</div>
         <div class="ni-detail" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
           ${niDetailHTML}
         </div>
