@@ -1244,7 +1244,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
 
 <!-- ═══ HEADER ═══ -->
 <div class="header">
-  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.1 · 29/11/2026 · CàT</div></div>
+  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.2 · 29/11/2026 · CàT dans KPI</div></div>
   <div class="header-btns">
     <span class="version-badge" id="versionBadge" title="numéro de version des données — sert à comparer rapidement PC et smartphone">v0</span>
     <span class="save-status" id="saveStatus">✓ Copié</span>
@@ -2842,11 +2842,9 @@ function lvEnsure() {
         {nom:"Livret+",type:"Livret+",banque:"Boursorama",src:"boursorama:2",montant:0,tauxBrut:0,impot:null});
     }
   }
-  if (!DATA.livrets.migCatBourso) {
-    DATA.livrets.migCatBourso = true;
-    if (!DATA.livrets.lignes.some(r => r.cat)) {
-      DATA.livrets.lignes.push({nom:"Compte à terme",type:"CAT",banque:"Boursorama",src:"",montant:0,tauxBrut:0,impot:null,cat:true,dateOuverture:"",dateEcheance:""});
-    }
+  // Le compte à terme est toujours recréé s'il manque (sauf si tu l'as supprimé volontairement)
+  if (!DATA.livrets.lignes.some(r => r.cat) && !DATA.livrets.catSupprime) {
+    DATA.livrets.lignes.push({nom:"Compte à terme",type:"CAT",banque:"Boursorama",src:"",montant:0,tauxBrut:0,impot:null,cat:true,dateOuverture:"",dateEcheance:""});
   }
   return DATA.livrets;
 }
@@ -2984,11 +2982,12 @@ function lvAdd() {
   autoSave();
 }
 function lvAddCat() {
+  lvEnsure().catSupprime = false;
   lvEnsure().lignes.push({nom:'Compte à terme',type:'CAT',banque:'Boursorama',src:'',montant:0,tauxBrut:0,impot:null,cat:true,dateOuverture:'',dateEcheance:''});
   renderLivrets();
   autoSave();
 }
-function delLivret(i) { deleteWithUndo(lvEnsure().lignes, i, renderLivrets, 'Livret supprimé'); }
+function delLivret(i) { if (lvEnsure().lignes[i] && lvEnsure().lignes[i].cat) lvEnsure().catSupprime = true; deleteWithUndo(lvEnsure().lignes, i, renderLivrets, 'Livret supprimé'); }
 
 
 // ─── ÉPARGNE BLOQUÉE ───────────────────────────────────────────────────────
@@ -3810,7 +3809,7 @@ function initLastJsonInfo() {
 function getJSON() {
   const out = JSON.parse(JSON.stringify(DATA));
   out._exportDate = new Date().toISOString();
-  out._codeVersion = "saisie v2.1";
+  out._codeVersion = "saisie v2.2";
   return JSON.stringify(out, null, 2);
 }
 
@@ -4450,6 +4449,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { label:'BTC',  full:'Bitcoin', val:k.btcVal, pmv:(k.btcVal-k.btcPR), color:'#f7931a', icon:'₿' },
       { label:'Or',   full:'Or (XAU/EUR)', val:k.orVal, pmv:(k.orVal-k.orPR), color:'#c8a96e', icon:'🥇' },
       { label:'Cpte courant', full:'Comptes + Livrets + Espèces', val:k.ccTotal, pmv:null, color:'#6b7585', icon:'💵' },
+      { label:'CàT', full:'Compte à terme (bloqué)', val:k.catVal, pmv:null, color:'#9fb0c8', icon:'🔒' },
     ];
     const resumeTotal = resumeLines.reduce((s,r) => s+r.val, 0);
     const resumeHTML = resumeLines.map(r => {
@@ -4474,10 +4474,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const resumeCard = `
       <div class="kpi-card full" style="cursor:pointer;border-top:2px solid var(--accent);" onclick="this.querySelector('.resume-detail').style.display=this.querySelector('.resume-detail').style.display==='none'?'block':'none';">
         <div style="display:flex;align-items:center;justify-content:space-between;">
-          <div class="kpi-card-label">Résumé Courant — ASV · CTO · PEA · PEE · SCPI · BTC · Or · Cpte courant <span style="font-size:9px;color:var(--muted);margin-left:4px;">▾ détail</span></div>
+          <div class="kpi-card-label">Résumé Courant — ASV · CTO · PEA · PEE · SCPI · BTC · Or · Cpte courant · CàT <span style="font-size:9px;color:var(--muted);margin-left:4px;">▾ détail</span></div>
         </div>
         <div class="kpi-card-value blue">${fmt(resumeTotal)}</div>
-        <div class="kpi-card-sub">Total des 8 poches suivies</div>
+        <div class="kpi-card-sub">Total des 9 poches suivies</div>
         <div class="resume-detail" style="display:none;margin-top:10px;padding-top:8px;border-top:1px solid var(--border);">
           ${resumeHTML}
         </div>
@@ -4716,6 +4716,16 @@ window.addEventListener('DOMContentLoaded', () => {
         </div>`).join('')}
       </div>`;
     });
+    if (k.catVal > 0) {
+      bqDetailHTML += `<div style="padding:6px 0 4px;border-bottom:1px solid rgba(255,255,255,0.05);margin-bottom:2px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:6px;"><span>🔒</span>
+            <span style="font-family:'Syne',sans-serif;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#9fb0c8;">Compte à terme (Boursorama)</span>
+          </div>
+          <span style="font-family:'Syne',sans-serif;font-size:12px;font-weight:700;color:#9fb0c8;">${fmt(k.catVal)}</span>
+        </div>
+      </div>`;
+    }
     if (k.liquide > 0) {
       bqDetailHTML += `<div style="padding:6px 0 4px;border-bottom:1px solid rgba(255,255,255,0.05);margin-bottom:2px;">
         <div style="display:flex;align-items:center;justify-content:space-between;">
@@ -4728,14 +4738,14 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     bqDetailHTML += `<div style="display:flex;align-items:center;justify-content:space-between;padding-top:8px;margin-top:4px;border-top:1px solid var(--border);">
       <span style="font-family:'Syne',sans-serif;font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);">TOTAL</span>
-      <span style="font-family:'Syne',sans-serif;font-size:16px;font-weight:800;color:var(--accent);">${fmt(k.banquesTotal + k.liquide)}</span>
+      <span style="font-family:'Syne',sans-serif;font-size:16px;font-weight:800;color:var(--accent);">${fmt(k.banquesTotal + k.catVal + k.liquide)}</span>
     </div>`;
     const banquesCard = `
       <div class="kpi-card full" style="cursor:pointer;border-top:2px solid var(--accent);" onclick="this.querySelector('.bq-detail').style.display=this.querySelector('.bq-detail').style.display==='none'?'block':'none';">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <div class="kpi-card-label">Banques &amp; Liquidités <span style="font-size:9px;color:var(--muted);margin-left:4px;">▾ détail</span></div>
         </div>
-        <div class="kpi-card-value blue">${fmtK(k.banquesTotal)}</div>
+        <div class="kpi-card-value blue">${fmtK(k.banquesTotal + k.catVal)}</div>
         <div class="kpi-card-sub">Comptes consolidés · clic pour détail</div>
         <div class="bq-detail" style="display:none;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);">
           ${bqDetailHTML}
