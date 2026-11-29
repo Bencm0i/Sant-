@@ -1384,6 +1384,16 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
     </div>
     <div class="section-body" id="body-inv-revolut"></div>
   </div>
+  <div class="section accent-gold">
+    <div class="section-head">
+      <div class="section-title">₿ Wallet Bitcoin</div>
+      <div style="display:flex;gap:6px;">
+        <button class="mini-btn" style="width:auto;margin:0;padding:5px 12px;border-style:solid;font-size:11px;" onclick="syncAllBtcWallets()" title="Lire solde et prix de revient depuis les adresses">⟳ Synchro</button>
+        <button class="mini-btn" style="width:auto;margin:0;padding:5px 12px;" onclick="addBtcWallet()">＋</button>
+      </div>
+    </div>
+    <div class="section-body" id="body-btc-wallet"></div>
+  </div>
   <div class="section accent-green">
     <div class="section-head">
       <div class="section-title">💵 Compte USD rémunéré</div>
@@ -1869,6 +1879,7 @@ let DATA = {
       {nom:"Bitcoin",ticker:"BTC",isin:"",qte:0,pr:0,coursActuel:0,varJour:0,lastUpdate:null,url:""},
       {nom:"Or (XAU/EUR)",ticker:"XAU",isin:"",qte:0,pr:0,coursActuel:0,varJour:0,lastUpdate:null,url:""},
     ],
+    btc_wallet:[],
     compte_usd:[
       {nom:"Compte USD rémunéré (Revolut $ster)",soldeUSD:0,dateSolde:"",pru:0,apy:0,fxManuel:0,url:""},
     ],
@@ -2035,7 +2046,7 @@ function pubCollect(inclLivrets) {
 
   cats.push({ key:'pea', title:'PEA', lines: lineRows(inv.pea, r => r.ticker || r.nom) });
   cats.push({ key:'cto', title:'CTO', lines: lineRows(inv.cto, r => r.ticker || r.nom) });
-  cats.push({ key:'crypto', title:'Crypto & Or', lines: lineRows(inv.revolut, r => (r.ticker === 'BTC' || /bitcoin/i.test(r.nom||'')) ? 'Bitcoin' : (r.ticker === 'XAU' || /^or\b/i.test(r.nom||'')) ? 'Or' : (r.ticker || r.nom)) });
+  cats.push({ key:'crypto', title:'Crypto & Or', lines: lineRows((inv.revolut || []).concat(btcWalletRows()), r => (r.ticker === 'BTC' || /bitcoin/i.test(r.nom||'')) ? (r.mode ? 'Bitcoin (' + (r.nom || 'wallet') + ')' : 'Bitcoin') : (r.ticker === 'XAU' || /^or\b/i.test(r.nom||'')) ? 'Or' : (r.ticker || r.nom)) });
 
   cats.push({ key:'av', title:'Assurance-vie', lines: (inv.assurance_vie || []).map(r => {
     const val = r.valeurActuelle || 0, cost = r.versements || 0;
@@ -2118,6 +2129,7 @@ function renderGains() {
     { label:'PEA',  icon:'📈', key:'pea',     cout:k.peaPR,    gain:k.pmvPEA },
     { label:'CTO',  icon:'📊', key:'cto',     cout:k.ctoPR,    gain:k.pmvCTO },
     { label:'Revolut (investi)', icon:'💳', key:'revolut', cout:k.revInvPR, gain:k.pmvRev },
+    { label:'Wallet BTC', icon:'₿', key:'btcwallet', cout:k.walletPR, gain:k.pmvWallet },
     { label:'PEE / Épargne entreprise', icon:'🏢', key:'pee', cout:k.eePR, gain:k.pmvEE },
     { label:'Assurance-vie', icon:'🛡️', key:'av', cout:k.avVers, gain:k.pmvAV },
   ].filter(p => p.cout > 0);
@@ -2191,7 +2203,7 @@ function renderGains() {
 
   // ── 4. Plus-values latentes cumulées ──────────────────────────────
   const pmvLines = [
-    { l:'PEA', v:k.pmvPEA }, { l:'CTO', v:k.pmvCTO }, { l:'Revolut', v:k.pmvRev },
+    { l:'PEA', v:k.pmvPEA }, { l:'CTO', v:k.pmvCTO }, { l:'Revolut', v:k.pmvRev }, { l:'Wallet BTC', v:k.pmvWallet },
     { l:'PEE / Épargne entreprise', v:k.pmvEE }, { l:'Assurance-vie', v:k.pmvAV }, { l:'SCPI (parts vs achat)', v:k.pmvSCPI },
   ].filter(x => x.v !== 0);
   const pmvTot = pmvLines.reduce((s, x) => s + x.v, 0);
@@ -2399,6 +2411,430 @@ function delInvRow(key, i) {
     syncInvToBank();
   }, 'Ligne supprimée');
 }
+
+// ─── WALLET BITCOIN (self-custody) ─────────────────────────────────────────
+// Un wallet = { nom, mode:'auto'|'manuel', cle, qte, pr, prVerrou, coursActuel, lastSync, nbTx, source, erreur, note }
+//  - mode 'auto'   : on lit solde + historique via une clé publique (xpub/ypub/zpub) ou des adresses (bc1…, 1…, 3…)
+//                    → quantité = solde on-chain ; prix de revient = prix moyen pondéré des entrées (cours EUR du jour
+//                      de chaque transaction), les sorties réduisant le coût au prorata.
+//  - mode 'manuel' : quantité et prix de revient saisis à la main (aussi utilisable en secours si les serveurs ne répondent pas).
+// qte / pr sont toujours éditables : si la synchro échoue, les dernières valeurs (ou celles saisies) restent utilisées.
+// Le cours BTC/EUR est celui de la ligne Bitcoin de Revolut (même cours live), sinon le dernier cours connu.
+function btcWalletList() {
+  if (!Array.isArray(DATA.btc_wallet)) DATA.btc_wallet = [];
+  return DATA.btc_wallet;
+}
+function btcEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function btcRevolutRow() {
+  return (DATA.investissements.revolut || []).find(x => x.ticker === 'BTC' || (x.nom || '').toLowerCase().includes('bitcoin')) || null;
+}
+function btcSpotRevolut() {
+  const r = btcRevolutRow();
+  return r && r.coursActuel > 0 ? r.coursActuel : 0;
+}
+function btcSpot(w) { return btcSpotRevolut() || (w && w.coursActuel) || 0; }
+
+// Lignes « façon Revolut » (qte, pr, coursActuel, ticker) utilisées par les KPI / exports
+function btcWalletRows() {
+  return btcWalletList().map(w => ({
+    ticker: 'BTC', nom: w.nom || 'Wallet BTC', mode: w.mode || 'manuel',
+    qte: w.qte || 0, pr: w.pr || 0, coursActuel: btcSpot(w)
+  }));
+}
+function btcWalletTotals() {
+  let qte = 0, val = 0, cout = 0, valK = 0;
+  btcWalletRows().forEach(r => {
+    const v = r.qte * (r.coursActuel || r.pr || 0);
+    qte += r.qte; val += v;
+    if (r.pr > 0) { cout += r.qte * r.pr; valK += v; }   // P/MV calculée seulement si le prix de revient est connu
+  });
+  return { qte, val, cout, valK };
+}
+
+// ── Formats ──
+const btcF0 = v => new Intl.NumberFormat('fr-FR', {style:'currency', currency:'EUR', maximumFractionDigits:0}).format(v || 0);
+const btcF2 = v => new Intl.NumberFormat('fr-FR', {style:'currency', currency:'EUR', maximumFractionDigits:2}).format(v || 0);
+const btcFq = v => new Intl.NumberFormat('fr-FR', {minimumFractionDigits:0, maximumFractionDigits:8}).format(v || 0) + ' BTC';
+
+// ── Validation des clés ──
+function btcParseKeys(str) {
+  return String(str || '').split(/[\s,;|]+/).map(s => s.trim()).filter(Boolean)
+    .map(s => /^BC1/.test(s) ? s.toLowerCase() : s);
+}
+function btcKeyType(k) {
+  if (/^[xyz]pub[1-9A-HJ-NP-Za-km-z]{100,112}$/.test(k)) return 'xpub';
+  if (/^bc1[a-z0-9]{20,87}$/.test(k) || /^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(k)) return 'addr';
+  return null;
+}
+function btcLooksPrivate(s) {
+  s = String(s || '').trim();
+  if (/[xyztv]prv/i.test(s)) return true;                                   // clé privée étendue
+  if (/^[5KL][1-9A-HJ-NP-Za-km-z]{50,51}$/.test(s)) return true;           // WIF
+  const words = s.split(/\s+/).filter(Boolean);
+  if (words.length >= 12 && words.every(x => /^[a-z]{3,8}$/.test(x))) return true; // phrase de récupération
+  return false;
+}
+
+// ── Réseau ──
+async function btcFetchJson(url, withProxy) {
+  const proxies = (withProxy && typeof INV_CORS_PROXIES !== 'undefined') ? INV_CORS_PROXIES : [];
+  const tries = [url, ...proxies.map(p => p(url))];
+  let last;
+  for (const u of tries) {
+    try {
+      const res = await fetch(u, { signal: AbortSignal.timeout(9000) });
+      if (!res.ok) { last = new Error('HTTP ' + res.status); continue; }
+      return await res.json();
+    } catch (e) { last = e; }
+  }
+  throw last || new Error('réseau indisponible');
+}
+
+// Esplora (mempool.space / blockstream.info) — adresses uniquement
+async function btcLoadEsplora(base, addrs) {
+  const events = new Map();
+  let balance = 0, tronque = false;
+  for (const addr of addrs) {
+    const info = await btcFetchJson(`${base}/address/${addr}`, false);
+    const c = info.chain_stats || {}, m = info.mempool_stats || {};
+    balance += (c.funded_txo_sum || 0) - (c.spent_txo_sum || 0) + (m.funded_txo_sum || 0) - (m.spent_txo_sum || 0);
+    let url = `${base}/address/${addr}/txs`;
+    for (let page = 0; page < 20; page++) {
+      const txs = await btcFetchJson(url, false);
+      if (!Array.isArray(txs) || !txs.length) break;
+      txs.forEach(tx => {
+        let net = 0;
+        (tx.vout || []).forEach(o => { if (o.scriptpubkey_address === addr) net += o.value; });
+        (tx.vin || []).forEach(i => { if (i.prevout && i.prevout.scriptpubkey_address === addr) net -= i.prevout.value; });
+        const t = (tx.status && tx.status.block_time) || Math.floor(Date.now() / 1000);
+        const prev = events.get(tx.txid);
+        events.set(tx.txid, { time: t, net: (prev ? prev.net : 0) + net });
+      });
+      const conf = txs.filter(t => t.status && t.status.confirmed);
+      if (conf.length < 25) break;
+      if (page === 19) tronque = true;
+      url = `${base}/address/${addr}/txs/chain/${conf[conf.length - 1].txid}`;
+    }
+  }
+  return { balanceSats: balance, events: [...events.values()], source: base.replace('https://', '').replace('/api', ''), tronque };
+}
+
+// blockchain.info — accepte aussi les xpub/ypub/zpub
+async function btcLoadBlockchainInfo(keys) {
+  const events = [];
+  let balance = 0, total = 0, tronque = false;
+  for (let off = 0; off < 600; off += 100) {
+    const j = await btcFetchJson(`https://blockchain.info/multiaddr?active=${keys.join('|')}&n=100&offset=${off}&cors=true`, false);
+    balance = (j.wallet && j.wallet.final_balance) || 0;
+    total = (j.wallet && j.wallet.n_tx) || 0;
+    (j.txs || []).forEach(t => events.push({ time: t.time, net: t.result || 0 }));
+    if (off + 100 >= total) break;
+    if (off + 100 >= 600) tronque = true;
+  }
+  return { balanceSats: balance, events, source: 'blockchain.info', tronque };
+}
+async function btcLoadChain(keys) {
+  const hasX = keys.some(k => btcKeyType(k) === 'xpub');
+  let lastErr = null;
+  if (!hasX) {
+    for (const base of ['https://mempool.space/api', 'https://blockstream.info/api']) {
+      try { return await btcLoadEsplora(base, keys); } catch (e) { lastErr = e; }
+    }
+  }
+  try { return await btcLoadBlockchainInfo(keys); } catch (e) { lastErr = e; }
+  throw lastErr || new Error('aucun serveur ne répond');
+}
+
+// Cours BTC/EUR : actuel + historique journalier
+async function btcFetchSpot() {
+  try {
+    const j = await btcFetchJson('https://query1.finance.yahoo.com/v8/finance/chart/BTC-EUR?interval=1d&range=2d', true);
+    const p = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta && j.chart.result[0].meta.regularMarketPrice;
+    if (p > 0) return p;
+  } catch (_) {}
+  try {
+    const j = await btcFetchJson('https://mempool.space/api/v1/prices', false);
+    if (j && j.EUR > 0) return j.EUR;
+  } catch (_) {}
+  return 0;
+}
+async function btcHistSeries(fromSec) {
+  const p1 = Math.max(0, Math.floor(fromSec) - 7 * 86400), p2 = Math.floor(Date.now() / 1000) + 86400;
+  const j = await btcFetchJson(`https://query1.finance.yahoo.com/v8/finance/chart/BTC-EUR?period1=${p1}&period2=${p2}&interval=1d`, true);
+  const res = j && j.chart && j.chart.result && j.chart.result[0];
+  if (!res || !res.timestamp) throw new Error('historique indisponible');
+  const closes = (res.indicators && res.indicators.quote && res.indicators.quote[0] && res.indicators.quote[0].close) || [];
+  const byDay = new Map();
+  res.timestamp.forEach((t, i) => { if (closes[i] > 0) byDay.set(Math.floor(t / 86400), closes[i]); });
+  return byDay;
+}
+async function btcPriceAt(byDay, t) {
+  const d = Math.floor(t / 86400);
+  if (byDay) for (let k = 0; k <= 5; k++) { const p = byDay.get(d - k); if (p > 0) return p; }
+  try {  // repli : mempool.space (historique plus ancien que Yahoo)
+    const j = await btcFetchJson(`https://mempool.space/api/v1/historical-price?currency=EUR&timestamp=${Math.floor(t)}`, false);
+    const p = j && j.prices && j.prices[0] && j.prices[0].EUR;
+    if (p > 0) return p;
+  } catch (_) {}
+  return 0;
+}
+// Prix moyen pondéré : entrées valorisées au cours du jour, sorties retirées au prorata du coût
+async function btcComputeCost(events) {
+  const evs = events.filter(e => e.net !== 0).sort((a, b) => a.time - b.time);
+  if (!evs.length) return { pr: 0, manquants: 0 };
+  let byDay = null;
+  try { byDay = await btcHistSeries(evs[0].time); } catch (_) {}
+  let qte = 0, cout = 0, manquants = 0;
+  for (const e of evs) {
+    const q = e.net / 1e8;
+    if (q > 0) {
+      const p = await btcPriceAt(byDay, e.time);
+      if (p > 0) cout += q * p; else manquants++;
+      qte += q;
+    } else {
+      if (qte > 1e-12) cout -= cout * Math.min(1, -q / qte);
+      qte -= -q;
+      if (qte < 1e-9) { qte = 0; cout = 0; }
+    }
+  }
+  return { pr: (qte > 0 && cout > 0) ? cout / qte : 0, manquants };
+}
+
+// ── Synchronisation ──
+async function syncBtcWallet(i) {
+  const w = btcWalletList()[i];
+  if (!w) return;
+  const btn = document.getElementById('btc-sync-' + i);
+  const setBtn = t => { if (btn) { btn.textContent = t; btn.disabled = (t === '⏳ Lecture…'); } };
+  const keys = btcParseKeys(w.cle);
+  if (!keys.length) { w.erreur = 'Aucune clé ou adresse saisie.'; btcRefreshSummary(); return; }
+  const bad = keys.filter(k => !btcKeyType(k));
+  if (bad.length) { w.erreur = 'Clé / adresse non reconnue : ' + bad[0].slice(0, 14) + '…'; btcRefreshSummary(); return; }
+  setBtn('⏳ Lecture…');
+  w.erreur = ''; w.note = '';
+  try {
+    const chain = await btcLoadChain(keys);
+    w.qte = chain.balanceSats / 1e8;
+    w.nbTx = chain.events.length;
+    w.source = chain.source;
+    w.lastSync = Date.now();
+    if (!w.prVerrou) {
+      if (chain.tronque) {
+        w.note = 'Historique trop long (tronqué) : prix de revient non recalculé, saisissez-le à la main.';
+      } else {
+        const c = await btcComputeCost(chain.events);
+        if (c.pr > 0 && c.manquants === 0) w.pr = c.pr;
+        else if (c.pr > 0) { w.pr = c.pr; w.note = c.manquants + ' transaction(s) sans cours historique : prix de revient sous-estimé, à vérifier.'; }
+        else w.note = 'Prix de revient non calculable automatiquement : saisissez-le à la main.';
+      }
+    }
+    if (!btcSpotRevolut()) { const sp = await btcFetchSpot(); if (sp > 0) w.coursActuel = sp; }
+    else w.coursActuel = btcSpotRevolut();
+    setBtn('✓ OK');
+  } catch (e) {
+    w.erreur = 'Serveurs injoignables (' + (e && e.message ? e.message : 'erreur') + ') — vos dernières valeurs sont conservées, vous pouvez saisir les BTC à la main.';
+    setBtn('✗ Échec');
+  }
+  setTimeout(() => { const b = document.getElementById('btc-sync-' + i); if (b) { b.textContent = '⟳ Synchroniser'; b.disabled = false; } }, 2000);
+  const qin = document.getElementById('btc-qte-' + i); if (qin && !w.erreur) qin.value = w.qte || '';
+  const pin = document.getElementById('btc-pr-' + i); if (pin && w.pr) pin.value = +w.pr.toFixed(2);
+  btcRefreshSummary();
+  autoSave();
+}
+async function syncAllBtcWallets() {
+  const ws = btcWalletList();
+  for (let i = 0; i < ws.length; i++) {
+    if (ws[i].mode !== 'manuel' && btcParseKeys(ws[i].cle).length) await syncBtcWallet(i);
+  }
+}
+
+// ── Édition ──
+function addBtcWallet() {
+  const ws = btcWalletList();
+  ws.push({ nom: 'Wallet ' + (ws.length + 1), mode: 'auto', cle: '', qte: 0, pr: 0, prVerrou: false, coursActuel: 0, lastSync: 0, nbTx: 0, source: '', erreur: '', note: '' });
+  renderBtcWallets();
+  autoSave();
+}
+function delBtcWallet(i) {
+  const ws = btcWalletList();
+  if (!ws[i]) return;
+  if (!confirm('Supprimer « ' + (ws[i].nom || 'ce wallet') + ' » ?')) return;
+  ws.splice(i, 1);
+  renderBtcWallets();
+  autoSave();
+}
+function btcSetText(i, k, v) {
+  const w = btcWalletList()[i]; if (!w) return;
+  if (k === 'cle' && btcLooksPrivate(v)) {
+    alert('⛔ Ceci ressemble à une clé PRIVÉE ou à une phrase de récupération.\nNe la saisissez jamais ici : utilisez uniquement une clé PUBLIQUE (xpub / ypub / zpub) ou une adresse de réception (bc1…).');
+    const el = document.getElementById('btc-cle-' + i); if (el) el.value = '';
+    w.cle = '';
+    autoSave();
+    return;
+  }
+  w[k] = v;
+  autoSave();
+}
+function btcSetNum(i, k, v) {
+  const w = btcWalletList()[i]; if (!w) return;
+  w[k] = parseFloat(String(v).replace(',', '.')) || 0;
+  if (k === 'pr' && w.pr > 0 && w.mode !== 'manuel') {
+    w.prVerrou = true;
+    const cb = document.getElementById('btc-lock-' + i); if (cb) cb.checked = true;
+  }
+  btcRefreshSummary();
+  autoSave();
+}
+function btcSetMode(i, mode) {
+  const w = btcWalletList()[i]; if (!w) return;
+  w.mode = mode;
+  renderBtcWallets();
+  autoSave();
+}
+function btcSetLock(i, on) {
+  const w = btcWalletList()[i]; if (!w) return;
+  w.prVerrou = !!on;
+  autoSave();
+}
+
+// ── Affichage ──
+function btcResHtml(w) {
+  const sp = btcSpot(w), q = w.qte || 0, pr = w.pr || 0;
+  const val = q * (sp || pr), cout = q * pr, pmv = val - cout;
+  const col = v => v >= 0 ? 'var(--green)' : 'var(--red)';
+  const sg = v => v >= 0 ? '+' : '';
+  const row = (l, v, ex) => `<div style="display:flex;justify-content:space-between;align-items:baseline;padding:3px 0;font-size:11px;"><span style="color:var(--muted);">${l}</span><span style="font-family:'DM Mono',monospace;${ex || ''}">${v}</span></div>`;
+  let h = '<div style="border-top:1px solid var(--border);margin-top:10px;padding-top:8px;">';
+  h += row('Quantité', btcFq(q));
+  h += row('Cours BTC/EUR', sp > 0 ? btcF0(sp) + (btcSpotRevolut() ? ' <span style="opacity:.7">(live)</span>' : ' <span style="opacity:.7">(dernier connu)</span>') : '—');
+  h += row('VALEUR ACTUELLE', q > 0 && (sp || pr) ? btcF0(val) : '—', "font-family:'Syne',sans-serif;font-size:15px;font-weight:800;color:#f7931a;");
+  if (pr > 0 && q > 0) {
+    h += row('Prix de revient', btcF0(cout) + ' <span style="opacity:.7">(' + btcF0(pr) + ' / BTC)</span>');
+    if (sp > 0) h += row('P/MV latente', sg(pmv) + btcF0(pmv) + ' <span style="font-size:10px;opacity:.75;">(' + sg(pmv) + (cout > 0 ? (pmv / cout * 100).toFixed(1) : '0.0') + '%)</span>', 'font-weight:700;color:' + col(pmv) + ';');
+  } else if (q > 0) {
+    h += '<div style="font-size:10px;color:var(--muted);padding-top:4px;">Renseignez le prix de revient pour voir la plus/moins-value.</div>';
+  }
+  if (w.erreur) h += `<div style="font-size:10px;color:var(--red);padding-top:6px;">⚠ ${btcEsc(w.erreur)}</div>`;
+  if (w.note) h += `<div style="font-size:10px;color:var(--gold);padding-top:6px;">ℹ ${btcEsc(w.note)}</div>`;
+  if (w.mode !== 'manuel' && w.lastSync) {
+    h += `<div style="font-size:10px;color:var(--muted);padding-top:6px;">Synchro ${new Date(w.lastSync).toLocaleString('fr-FR', {dateStyle:'short', timeStyle:'short'})} · ${btcEsc(w.source || '')} · ${w.nbTx || 0} tx</div>`;
+  }
+  return h + '</div>';
+}
+function btcTotalHtml() {
+  const ws = btcWalletList();
+  if (!ws.length) return '';
+  const t = btcWalletTotals();
+  const rv = btcRevolutRow();
+  const rq = rv ? (rv.qte || 0) : 0, rpr = rv ? (rv.pr || 0) : 0;
+  const sp = btcSpotRevolut() || (ws.find(x => x.coursActuel > 0) || {}).coursActuel || 0;
+  const pmv = t.valK - t.cout;
+  const lbl = "font-family:'Syne',sans-serif;font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--muted);";
+  let h = `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0 4px;border-top:1px solid var(--border);margin-top:6px;">
+    <span style="${lbl}">VALEUR WALLET</span>
+    <span style="font-family:'Syne',sans-serif;font-size:16px;font-weight:800;color:#f7931a;">${btcF0(t.val)}</span></div>`;
+  if (t.cout > 0) h += `<div style="display:flex;align-items:center;justify-content:space-between;padding-bottom:4px;">
+    <span style="font-size:10px;color:var(--muted);">P/MV latente</span>
+    <span style="font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:${pmv >= 0 ? 'var(--green)' : 'var(--red)'};">${pmv >= 0 ? '+' : ''}${btcF0(pmv)}</span></div>`;
+  if (rq > 0 && t.qte > 0) {
+    const tq = rq + t.qte;
+    const cost = (rpr > 0 && t.cout > 0) ? (rq * rpr + t.cout) / tq : 0;
+    h += `<div style="border-top:1px dashed var(--border);margin-top:6px;padding-top:6px;font-size:11px;color:var(--muted);">
+      Total BTC (Revolut + wallet) : <b style="color:#f7931a;font-family:'DM Mono',monospace;">${btcFq(tq)}</b>${sp > 0 ? ' ≈ ' + btcF0(tq * sp) : ''}
+      ${cost > 0 ? '<br>Prix de revient moyen global : <span style="font-family:\'DM Mono\',monospace;">' + btcF0(cost) + ' / BTC</span>' : ''}</div>`;
+  }
+  return h;
+}
+function btcRefreshSummary() {
+  btcWalletList().forEach((w, i) => { const el = document.getElementById('btc-w-res-' + i); if (el) el.innerHTML = btcResHtml(w); });
+  const t = document.getElementById('btc-wallet-total'); if (t) t.innerHTML = btcTotalHtml();
+}
+function btcRenderAll() {
+  const c = document.getElementById('body-btc-wallet');
+  if (!c) return;
+  const a = document.activeElement;
+  if (a && c.contains(a)) btcRefreshSummary(); else renderBtcWallets();
+}
+function renderBtcWallets() {
+  const c = document.getElementById('body-btc-wallet');
+  if (!c) return;
+  const ws = btcWalletList();
+  const noLive = !btcSpotRevolut();
+  let html = ws.map((w, i) => {
+    const auto = w.mode !== 'manuel';
+    return `
+    <div class="card inv-btc" style="margin-bottom:10px;">
+      <div class="card-head">
+        <span class="card-title-sm">₿ ${btcEsc(w.nom || 'Wallet BTC')}</span>
+        <button class="del-btn" onclick="delBtcWallet(${i})">✕</button>
+      </div>
+      <div class="card-body">
+        <div class="grid2">
+          <div class="form-field">
+            <label class="lbl">Nom</label>
+            <input type="text" value="${btcEsc(w.nom)}" placeholder="ex: Ledger" autocomplete="off"
+              oninput="btcSetText(${i},'nom',this.value)">
+          </div>
+          <div class="form-field">
+            <label class="lbl">Mode</label>
+            <select onchange="btcSetMode(${i},this.value)">
+              <option value="auto" ${auto ? 'selected' : ''}>Auto (clé / adresse)</option>
+              <option value="manuel" ${auto ? '' : 'selected'}>Manuel</option>
+            </select>
+          </div>
+          ${auto ? `
+          <div class="form-field full">
+            <label class="lbl">Clé publique (xpub / ypub / zpub) ou adresse(s) bc1… / 1… / 3…</label>
+            <textarea id="btc-cle-${i}" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="zpub6r… ou bc1q… (plusieurs adresses : une par ligne)"
+              style="font-family:'DM Mono',monospace;font-size:11px;"
+              oninput="btcSetText(${i},'cle',this.value)">${btcEsc(w.cle)}</textarea>
+          </div>` : ''}
+          <div class="form-field">
+            <label class="lbl">Quantité (BTC)</label>
+            <input id="btc-qte-${i}" type="number" value="${w.qte || ''}" step="any" min="0" inputmode="decimal" autocomplete="off" placeholder="0.00000000"
+              oninput="btcSetNum(${i},'qte',this.value)">
+          </div>
+          <div class="form-field">
+            <label class="lbl">Prix de revient (€ / BTC)</label>
+            <input id="btc-pr-${i}" type="number" value="${w.pr ? +(+w.pr).toFixed(2) : ''}" step="any" min="0" inputmode="decimal" autocomplete="off" placeholder="ex: 45000"
+              oninput="btcSetNum(${i},'pr',this.value)">
+          </div>
+          ${noLive ? `
+          <div class="form-field">
+            <label class="lbl">Cours BTC/EUR (secours)</label>
+            <input type="number" value="${w.coursActuel || ''}" step="any" min="0" inputmode="decimal" autocomplete="off" placeholder="si aucun cours live"
+              oninput="btcSetNum(${i},'coursActuel',this.value)">
+          </div>` : ''}
+        </div>
+        ${auto ? `
+        <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);margin-top:8px;">
+          <input id="btc-lock-${i}" type="checkbox" style="width:auto;margin:0;" ${w.prVerrou ? 'checked' : ''} onchange="btcSetLock(${i},this.checked)">
+          Garder mon prix de revient (ne pas l'écraser à la synchro)
+        </label>
+        <button id="btc-sync-${i}" class="mini-btn" style="margin-top:8px;" onclick="syncBtcWallet(${i})">⟳ Synchroniser</button>` : ''}
+        <div id="btc-w-res-${i}"></div>
+      </div>
+    </div>`;
+  }).join('');
+  if (!ws.length) html = '<p style="font-size:11px;color:var(--muted);margin:0 0 6px;">Aucun wallet. Appuyez sur ＋ pour ajouter une clé publique / adresse, ou saisir vos BTC à la main.</p>';
+  html += '<div id="btc-wallet-total"></div>';
+  html += '<p style="font-size:10px;color:var(--muted);margin:8px 0 0;line-height:1.5;">🔒 Seule une clé <b>publique</b> (xpub / zpub) ou une adresse est nécessaire — jamais de clé privée ni de phrase de récupération. La clé est envoyée à mempool.space / blockstream.info / blockchain.info pour lire le solde, puis conservée dans ce fichier (et dans l\'export JSON). Prix de revient = coût moyen pondéré des entrées au cours du jour (un transfert depuis un exchange est valorisé au cours du jour du transfert : corrigez-le à la main si besoin).</p>';
+  c.innerHTML = html;
+  btcRefreshSummary();
+}
+
+// Synchro automatique discrète à l'ouverture (si la dernière date de plus de 6 h)
+window.addEventListener('load', () => {
+  setTimeout(async () => {
+    const ws = btcWalletList();
+    for (let i = 0; i < ws.length; i++) {
+      const w = ws[i];
+      if (w.mode !== 'manuel' && btcParseKeys(w.cle).length && Date.now() - (w.lastSync || 0) > 6 * 3600 * 1000) await syncBtcWallet(i);
+    }
+  }, 2500);
+});
 
 // ─── COMPTE USD RÉMUNÉRÉ ───────────────────────────────────────────────────
 // Solde en $ qui capitalise chaque jour à un taux APY (déjà « composé ») :
@@ -3125,6 +3561,7 @@ async function fetchInvPrice(key, i) {
         }
         syncInvToBank();
         autoSave();
+        if (typeof btcRenderAll === 'function') btcRenderAll();
         if (String(key).startsWith('av:')) avAfterChange(parseInt(String(key).slice(3), 10));
         else renderInvTotals(key);
         if (btn) { btn.textContent = '✓'; btn.disabled = false; setTimeout(()=>{if(btn)btn.textContent='⟳';},1500); }
@@ -3142,6 +3579,7 @@ async function fetchAllInvPrices(key) {
 }
 
 function renderInvTotals(key) {
+  if (key === 'revolut' && typeof btcRenderAll === 'function') setTimeout(btcRenderAll, 0);
   const rows = DATA.investissements[key] || [];
   const totalVal = rows.reduce((s,r) => s+(r.qte||0)*(r.coursActuel||0), 0);
   const totalPR  = rows.reduce((s,r) => s+(r.qte||0)*(r.pr||0), 0);
@@ -3764,7 +4202,7 @@ function autoSave() {
       const avSyncVal = (DATA.investissements?.assurance_vie||[]).filter(r=>r.assureur==='Boursorama'||r.nom?.toLowerCase().includes('bourso')||r.assureur==='Fortuneo'||r.nom?.toLowerCase().includes('fortuneo')).reduce((s,r)=>s+(r.valeurActuelle||0),0);
       const ebVal   = (DATA.investissements?.epargne_bloquee||[]).reduce((s,r)=>s+(r.montant||0),0);
       const immoVal = (DATA.immobilier?.p1?.valeur||0) + (DATA.immobilier?.p2?.valeur||0) + (DATA.immobilier?.p3?.valeur||0);
-      const grandTotal = bTotal + scpiVal + (DATA.maison||0) + (DATA.especeCache||0) + (avVal - avSyncVal) + ebVal + lvCatTotal() + immoVal + heritageTotal();
+      const grandTotal = bTotal + scpiVal + (DATA.maison||0) + (DATA.especeCache||0) + (avVal - avSyncVal) + ebVal + lvCatTotal() + immoVal + heritageTotal() + btcWalletTotals().val;
       if (grandTotal > 100) {
         const maxATH = (DATA.ath||[]).reduce((mx,r)=>Math.max(mx,r.val||0),0);
         if (grandTotal > maxATH) {
@@ -3988,7 +4426,7 @@ function buildKPIPayload() {
     b3_actus:  { valeur: DATA.revolut?.[4]?.val || revActUS ? (revActUS?.qte||0)*(revActUS?.coursActuel||0) : 0, prixRevient: revActUS?.pr || 0, quantite: revActUS?.qte || 0 },
     b3_oblig:  { valeur: DATA.revolut?.[5]?.val || 0 },
     b3_reit:   { valeur: DATA.revolut?.[6]?.val || 0 },
-    b3_crypto: { valeur: DATA.revolut?.[7]?.val || revCrypto ? (revCrypto?.qte||0)*(revCrypto?.coursActuel||0) : 0, prixRevient: revCrypto?.pr || 0, quantite: revCrypto?.qte || 0 },
+    b3_crypto: (() => { const w = btcWalletTotals(); const rq = revCrypto?.qte || 0; const rv = (DATA.revolut?.[7]?.val || revCrypto ? rq*(revCrypto?.coursActuel||0) : 0); const q = rq + w.qte; return { valeur: rv + w.val, prixRevient: q > 0 ? (rq*(revCrypto?.pr||0) + w.cout) / q : 0, quantite: q }; })(),
     b4_pee:    { valeur: eeTotalVal, prixRevient: eeTotalParts > 0 ? eeTotalPR / eeTotalParts : 0, quantite: eeTotalParts },
     dv_maison: { valeur: DATA.maison || 0 },
     dv_liquide:{ valeur: DATA.especeCache || 0 },
@@ -4153,6 +4591,7 @@ function renderAll() {
   renderInvPortfolio('pea','body-pea');
   renderInvPortfolio('cto','body-cto');
   renderInvPortfolio('revolut','body-inv-revolut');
+  renderBtcWallets();
   renderEE();
   renderAV();
   renderEB();
@@ -4256,6 +4695,8 @@ window.addEventListener('DOMContentLoaded', () => {
     const isOrRow  = r => r.ticker==='XAU' || (r.nom||'').toLowerCase().includes('or (') || (r.nom||'').toLowerCase()==='or';
     const btcVal = DATA.investissements.revolut.filter(isBTCrow).reduce((s,r) => s+(r.qte||0)*(r.coursActuel||0), 0)||0;
     const btcPR  = DATA.investissements.revolut.filter(isBTCrow).reduce((s,r) => s+(r.qte||0)*(r.pr||0), 0)||0;
+    const wal = btcWalletTotals();
+    const walletVal = wal.val, walletPR = wal.cout, walletQte = wal.qte, pmvWalletK = wal.valK - wal.cout;
     const orVal  = DATA.investissements.revolut.filter(isOrRow).reduce((s,r) => s+(r.qte||0)*(r.coursActuel||0), 0)||0;
     const orPR   = DATA.investissements.revolut.filter(isOrRow).reduce((s,r) => s+(r.qte||0)*(r.pr||0), 0)||0;
 
@@ -4311,7 +4752,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }, 0), 0);
 
     const heritageVal = heritageTotal();
-    const grandTotal = banquesTotal + scpiVal + maison + liquide + avValNonSync + ebVal + catVal + immoTotal + heritageVal;
+    const grandTotal = banquesTotal + scpiVal + maison + liquide + avValNonSync + ebVal + catVal + immoTotal + heritageVal + walletVal;
 
     const pmvPEA  = peaVal - peaPR;
     const pmvCTO  = ctoVal - ctoPR;
@@ -4376,13 +4817,13 @@ window.addEventListener('DOMContentLoaded', () => {
     const nonInvestiCatLines = lvCatLines().map(r => ({ bank: 'Compte à terme', label: (r.nom || 'Compte à terme') + ' (bloqué)', val: lvMontant(r) })).filter(x => x.val > 0);
 
     // ── NOUVEAU : Total investi hors immo (PEA+CTO+Revolut invest+PEE+AV+SCPI, hors immobilier et hors liquidités)
-    const investiHorsImmo = peaVal + ctoVal + revInvVal + eeVal + avVal + scpiVal + ebVal + catVal;
+    const investiHorsImmo = peaVal + ctoVal + revInvVal + walletVal + eeVal + avVal + scpiVal + ebVal + catVal;
 
     return {
       grandTotal, heritageVal, banquesTotal, boursoTotal, fortuneoTotal, revolutTotal, natixisTotal,
       scpiVal, scpiPrix, scpiCR, scpiLoyersPercus, maison, liquide, eeVal, avVal, avValNonSync, avSyncVal, ebVal, catVal, avVers,
       peaVal, peaPR, ctoVal, ctoPR, revInvVal, revInvPR, eePR,
-      btcVal, btcPR, orVal, orPR,
+      btcVal: btcVal + walletVal, btcPR: btcPR + walletPR, btcRevVal: btcVal, btcRevPR: btcPR, walletVal, walletPR, walletQte, pmvWallet: pmvWalletK, orVal, orPR,
       ccBourso, ccFortuneo, ccRevolut, ccEspeces, ccLivrets, ccTotal,
       pmvPEA, pmvCTO, pmvRev, pmvEE, pmvAV, pmvSCPI,
       depMens, revenu, revenuSalaire, revenuLocatif, immoLoyerMens, scpiLoyerMens, txEpargne, moisLiberte, moisLiberteSansMaison,
@@ -4394,20 +4835,20 @@ window.addEventListener('DOMContentLoaded', () => {
   window.computeKPIs = computeKPIs;
 
   function renderKPICards(k) {
-    const pmvTot  = k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvEE + k.pmvAV + k.pmvSCPI;
+    const pmvTot  = k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvWallet + k.pmvEE + k.pmvAV + k.pmvSCPI;
     // ── Rappel liquidité réellement disponible (onglet Poches) : liquidités hors poches investies − provisions poches
     const liquiditeReelDispo = k.nonInvestiTotal - (typeof pochesGrandTotal === 'function' ? pochesGrandTotal() : 0);
     // ── NOUVEAU : P/MV sans SCPI
-    const pmvHorsSCPI = k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvEE + k.pmvAV;
+    const pmvHorsSCPI = k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvWallet + k.pmvEE + k.pmvAV;
     const epargne = Math.max(0, k.revenu - k.depMens);
     // ── NOUVEAU : Taux de rendement moyen pondéré (investissements + épargne trackés)
     // Capital investi = PEA + CTO + Revolut + PEE + versements AV + prix d'achat SCPI
     // (Épargne bloquée type Livret A/LDDS exclue : capital garanti, pas de PR vs cours suivi ici)
     // SCPI : le gain intègre les loyers cumulés perçus depuis l'achat, qui compensent
     // dans le temps la décote initiale (frais d'entrée ~10%) — sinon le taux serait faussé.
-    const capitalInvestiTot = k.peaPR + k.ctoPR + k.revInvPR + k.eePR + k.avVers + k.scpiPrix;
+    const capitalInvestiTot = k.peaPR + k.ctoPR + k.revInvPR + k.walletPR + k.eePR + k.avVers + k.scpiPrix;
     const pmvSCPITotal = k.pmvSCPI + k.scpiLoyersPercus;
-    const gainPondereTot = k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvEE + k.pmvAV + pmvSCPITotal;
+    const gainPondereTot = k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvWallet + k.pmvEE + k.pmvAV + pmvSCPITotal;
     const rendementMoyen = capitalInvestiTot > 0 ? (gainPondereTot / capitalInvestiTot * 100) : 0;
     const cards = [
       { label:'SCPI', value: fmtK(k.scpiVal), cls:'gold', sub:'Pierre-papier' },
@@ -4435,6 +4876,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { label:'Boursorama',      val: k.boursoTotal,   color:'#7eb8d4', icon:'🏦' },
       { label:'Fortuneo',        val: k.fortuneoTotal, color:'#5aab7a', icon:'🏦' },
       { label:'Revolut',         val: k.revolutTotal,  color:'#c8a96e', icon:'💳' },
+      { label:'Wallet BTC',      val: k.walletVal,     color:'#f7931a', icon:'₿', sub:'Self-custody (hors Revolut)' },
       { label:'Natixis / PEE',   val: k.natixisTotal,  color:'#c05a5a', icon:'🏢', sub:'Épargne Entreprise' },
       { label:'Assur. Vie',      val: k.avValNonSync,   color:'#4df0c8', icon:'🛡️', sub:'Contrats hors banques' },
       { label:'Ép. Bloquée',     val: k.ebVal,         color:'#8b9fba', icon:'🔒' },
@@ -4471,7 +4913,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { label:'PEA',  full:'Plan Épargne Actions', val:k.peaVal, pmv:k.pmvPEA, color:'#5aab7a', icon:'📈' },
       { label:'PEE',  full:'Épargne Entreprise', val:k.eeVal, pmv:k.pmvEE, color:'#c05a5a', icon:'🏢' },
       { label:'SCPI', full:'Pierre-papier', val:k.scpiVal, pmv:k.pmvSCPI, color:'#a855f7', icon:'🏛️' },
-      { label:'BTC',  full:'Bitcoin', val:k.btcVal, pmv:(k.btcVal-k.btcPR), color:'#f7931a', icon:'₿' },
+      { label:'BTC',  full:'Bitcoin', val:k.btcVal, pmv:(k.btcRevVal-k.btcRevPR+k.pmvWallet), color:'#f7931a', icon:'₿' },
       { label:'Or',   full:'Or (XAU/EUR)', val:k.orVal, pmv:(k.orVal-k.orPR), color:'#c8a96e', icon:'🥇' },
       { label:'Cpte courant', full:'Comptes + Livrets + Espèces', val:k.ccTotal, pmv:null, color:'#6b7585', icon:'💵' },
       { label:'CàT', full:'Compte à terme (bloqué)', val:k.catVal, pmv:null, color:'#9fb0c8', icon:'🔒' },
@@ -4791,6 +5233,7 @@ window.addEventListener('DOMContentLoaded', () => {
       });
     };
     addPRU(DATA.investissements?.revolut, 'Revolut');
+    addPRU(btcWalletRows(), 'Wallet BTC');
     addPRU(DATA.investissements?.pea,     'PEA');
     addPRU(DATA.investissements?.cto,     'CTO');
     (DATA.investissements?.assurance_vie||[]).forEach(av => addPRU(av.etfs, 'AV ' + (av.assureur||'')));
@@ -4934,6 +5377,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { label:'PEA',  icon:'📈', key:'pea',     cout:k.peaPR,   gain:k.pmvPEA },
       { label:'CTO',  icon:'📊', key:'cto',     cout:k.ctoPR,   gain:k.pmvCTO },
       { label:'Revolut (investi)', icon:'💳', key:'revolut', cout:k.revInvPR, gain:k.pmvRev },
+    { label:'Wallet BTC', icon:'₿', key:'btcwallet', cout:k.walletPR, gain:k.pmvWallet },
       { label:'PEE / Épar. Entr.', icon:'🏢', key:'pee',    cout:k.eePR, gain:k.pmvEE },
       { label:'Assurance Vie', icon:'🛡️', key:'av',       cout:k.avVers, gain:k.pmvAV },
       { label:'SCPI', icon:'🏛️', key:null, cout:k.scpiPrix, gain:pmvSCPITotal, loyers:k.scpiLoyersPercus },
@@ -5058,7 +5502,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // En risque : PEA, CTO, Revolut investi (BTC, Or…), PEE, assurance vie, SCPI.
     const ageVal = (DATA.age !== null && DATA.age !== undefined && isFinite(DATA.age)) ? Math.max(0, Math.min(100, DATA.age)) : null;
     const srReel   = (k.ccTotal || 0) + (k.ebVal || 0) + (k.catVal || 0);
-    const rkReel   = (k.peaVal||0) + (k.ctoVal||0) + (k.revInvVal||0) + (k.eeVal||0) + (k.avVal||0) + (k.scpiVal||0);
+    const rkReel   = (k.peaVal||0) + (k.ctoVal||0) + (k.revInvVal||0) + (k.walletVal||0) + (k.eeVal||0) + (k.avVal||0) + (k.scpiVal||0);
     const baseFin  = srReel + rkReel;
     const pctSRReel = baseFin > 0 ? srReel / baseFin * 100 : null;
     // ── CARD COMPTE À TERME : échéance + gain à l'échéance ──
@@ -5129,7 +5573,7 @@ window.addEventListener('DOMContentLoaded', () => {
           conseils.push('<b>2.</b> Pas d\'épargne mensuelle positive détectée : le rééquilibrage passe par des arbitrages (étape 3).');
         }
         const vendables = [
-          { l:'PEA', v:k.peaVal }, { l:'CTO', v:k.ctoVal }, { l:'Revolut investi', v:k.revInvVal }, { l:'Assurance vie', v:k.avVal }
+          { l:'PEA', v:k.peaVal }, { l:'CTO', v:k.ctoVal }, { l:'Revolut investi', v:k.revInvVal }, { l:'Wallet BTC', v:k.walletVal }, { l:'Assurance vie', v:k.avVal }
         ].filter(x => x.v > 0);
         const totV = vendables.reduce((a,x)=>a+x.v,0);
         if (totV > 0) {
@@ -5188,6 +5632,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { l:'Boursorama', v:k.boursoTotal, c:'#7eb8d4' },
       { l:'Fortuneo',   v:k.fortuneoTotal, c:'#5aab7a' },
       { l:'Revolut',    v:k.revolutTotal,  c:'#c8a96e' },
+      { l:'Wallet BTC', v:k.walletVal,     c:'#f7931a' },
       { l:'Natixis',    v:k.natixisTotal,  c:'#c05a5a' },
       { l:'SCPI',        v:k.scpiVal,        c:'#a855f7' },
       { l:'Immobilier', v:k.immoAll,       c:'#e8c96e' },
@@ -5334,7 +5779,7 @@ window.addEventListener('DOMContentLoaded', () => {
   function renderChartPMV(k) {
     const items = [
       {l:'PEA',v:k.pmvPEA},{l:'CTO',v:k.pmvCTO},
-      {l:'Revolut',v:k.pmvRev},{l:'Épar. Entr.',v:k.pmvEE},
+      {l:'Revolut',v:k.pmvRev},{l:'Wallet BTC',v:k.pmvWallet},{l:'Épar. Entr.',v:k.pmvEE},
       {l:'Assur. Vie',v:k.pmvAV},{l:'SCPI',v:k.pmvSCPI},
     ].filter(x=>x.v!==0);
     if (!items.length) return;
@@ -5362,7 +5807,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { label:"Charge des dépenses", sub:"Dépenses / Revenu mensuel", val:pct(k.revenu>0?k.depMens/k.revenu*100:0), num:k.revenu>0?k.depMens/k.revenu*100:0, max:100, color:k.revenu>0&&k.depMens/k.revenu<0.7?'#5aab7a':'#c05a5a' },
       { label:"Indépendance (hors immo)", sub:"Patrimoine liquide ÷ dépenses mensuelles", val:(k.moisLiberteSansMaison/12).toFixed(1).replace('.',',')+' ans', num:Math.min(k.moisLiberteSansMaison,120), max:120, color:k.moisLiberteSansMaison>=24?'#5aab7a':k.moisLiberteSansMaison>=6?'#c8a96e':'#c05a5a' },
       { label:"Indépendance (corrigée inflation)", sub:`Si plus aucun revenu · rendement réel ${(k.rendementReel*100).toFixed(1).replace('.',',')}%/an`, val:fmtAnnees(k.anneesIndependanceReel), num:isFinite(k.anneesIndependanceReel)?Math.min(k.anneesIndependanceReel,60):60, max:60, color:window.indepColor(k.anneesIndependanceReel), marks:[40,45] },
-      { label:"Exposition actions", sub:"PEA + CTO + Revolut / Patrimoine", val:pct(k.grandTotal>0?(k.peaVal+k.ctoVal+k.revInvVal)/k.grandTotal*100:0), num:k.grandTotal>0?(k.peaVal+k.ctoVal+k.revInvVal)/k.grandTotal*100:0, max:100, color:'#7eb8d4' },
+      { label:"Exposition actions", sub:"PEA + CTO + Revolut + Wallet BTC / Patrimoine", val:pct(k.grandTotal>0?(k.peaVal+k.ctoVal+k.revInvVal+(k.walletVal||0))/k.grandTotal*100:0), num:k.grandTotal>0?(k.peaVal+k.ctoVal+k.revInvVal+(k.walletVal||0))/k.grandTotal*100:0, max:100, color:'#7eb8d4' },
       { label:"Exposition immobilier", sub:"Immo (résidence+locatif) + SCPI / Patrimoine", val:pct(k.grandTotal>0?(k.immoAll+k.scpiVal)/k.grandTotal*100:0), num:k.grandTotal>0?(k.immoAll+k.scpiVal)/k.grandTotal*100:0, max:100, color:'#c8a96e' },
     ];
     el.innerHTML = rows.map(r=>`
@@ -5704,7 +6149,7 @@ window.addEventListener('DOMContentLoaded', () => {
     push('  dont assurance-vie (hors contrats synchronisés banque) : ' + fmtE(k.avValNonSync));
     push('  dont épargne bloquée (Livrets saisis en Investissements) : ' + fmtE(k.ebVal));
     push('  dont compte à terme Boursorama (bloqué jusqu\'à échéance) : ' + fmtE(k.catVal));
-    push('Plus/moins-value totale (hors immobilier) : ' + fmtE(k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvEE + k.pmvAV + k.pmvSCPI));
+    push('Plus/moins-value totale (hors immobilier) : ' + fmtE(k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvWallet + k.pmvEE + k.pmvAV + k.pmvSCPI));
     push('Revenu mensuel net : ' + fmtE(k.revenu) + '  (salaire ' + fmtE(k.revenuSalaire) + ' + locatif ' + fmtE(k.revenuLocatif) + ')');
     push('Dépenses mensuelles : ' + fmtE(k.depMens));
     push("Taux d'épargne : " + fmtP(k.txEpargne));
@@ -5742,6 +6187,7 @@ window.addEventListener('DOMContentLoaded', () => {
     invBlock('PEA', DATA.investissements.pea, r=>(r.qte||0)*(r.coursActuel||0), r=>(r.qte||0)*(r.pr||0));
     invBlock('CTO', DATA.investissements.cto, r=>(r.qte||0)*(r.coursActuel||0), r=>(r.qte||0)*(r.pr||0));
     invBlock('Revolut (actifs)', DATA.investissements.revolut, r=>(r.qte||0)*(r.coursActuel||0), r=>(r.qte||0)*(r.pr||0));
+    invBlock('Wallet BTC', btcWalletRows(), r=>(r.qte||0)*(r.coursActuel||0), r=>(r.qte||0)*(r.pr||0));
     (DATA.investissements.compte_usd||[]).forEach(r => {
       if (!(r.soldeUSD > 0)) return;
       const c = usdCalc(r);
