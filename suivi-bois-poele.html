@@ -44,6 +44,9 @@ summary{cursor:pointer;font-weight:600}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
 .tw{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
 .note{font-size:12.5px;color:var(--mut);margin-top:6px}
+#alert{display:none;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-weight:600;background:var(--acc);color:#fff}
+#alert.on{display:block}
+#alert.crit{background:var(--warn)}
 </style>
 </head>
 <body>
@@ -52,6 +55,7 @@ summary{cursor:pointer;font-weight:600}
   <img id="logo" alt="">
   <div><h1>Suivi bois – Poêle</h1><div class="sub" id="prodline"></div></div>
 </header>
+<div id="alert" role="alert"></div>
 
 <details>
   <summary>⚙️ Paramètres (bois, prix, remise, météo)</summary>
@@ -118,7 +122,9 @@ summary{cursor:pointer;font-weight:600}
   <label style="flex-direction:row;align-items:center">Importer <input type="file" id="imp" accept=".json"></label>
   <button class="sec" id="demo">Charger des données d'exemple</button>
   <button class="sec" id="clr">Tout effacer</button>
+  <button class="sec" id="notif">🔔 Activer les notifications</button>
 </div>
+<div class="note" id="notif-s"></div>
 <div class="note">Les données restent dans ce navigateur (localStorage) : pense à exporter de temps en temps. Chaque jour sans saisie compte pour 0 kg dans la corrélation et les estimations.</div>
 </div>
 
@@ -131,8 +137,8 @@ document.querySelectorAll('img.fav').forEach(i=>i.src=FAV);
 
 const $=s=>document.querySelector(s);
 const KEY='poele_bois_v1';
-const DEF={product:'Woodstock densifié Ø 8,5 × 24 cm (XL)',bagPrice:7.99,bagKg:12,logsBag:8,pci:4.6,humid:10,ash:1.5,disc:5,eff:75,infl:3,base:18,djuYear:2400,seasonDays:210,initBags:0,city:'Lyon',lat:45.76,lon:4.84};
-const SET=[['product','Produit','text',''],['bagPrice','Prix du sac','number','€'],['bagKg','Poids net / sac','number','kg'],['logsBag','Bûches / sac','number',''],['pci','PCI','number','kWh/kg'],['humid','Humidité brute (max)','number','%'],['ash','Taux de cendres','number','%'],['disc','Remise Leroy Merlin','number','%'],['eff','Rendement poêle','number','%'],['infl','Hausse prix an prochain','number','%'],['base','T° de base DJU','number','°C'],['djuYear','DJU annuels normaux','number',''],['seasonDays','Jours de chauffe (sans météo)','number','j'],['initBags','Stock initial','number','sacs'],['city','Ville météo','text',''],['lat','Latitude','number',''],['lon','Longitude','number','']];
+const DEF={product:'Woodstock densifié Ø 8,5 × 24 cm (XL)',bagPrice:7.99,bagKg:12,logsBag:8,pci:4.6,humid:10,ash:1.5,disc:5,eff:75,infl:3,base:18,djuYear:2400,seasonDays:210,initBags:0,alertBags:7,warnBags:2,city:'Lyon',lat:45.76,lon:4.84};
+const SET=[['product','Produit','text',''],['bagPrice','Prix du sac','number','€'],['bagKg','Poids net / sac','number','kg'],['logsBag','Bûches / sac','number',''],['pci','PCI','number','kWh/kg'],['humid','Humidité brute (max)','number','%'],['ash','Taux de cendres','number','%'],['disc','Remise Leroy Merlin','number','%'],['eff','Rendement poêle','number','%'],['infl','Hausse prix an prochain','number','%'],['base','T° de base DJU','number','°C'],['djuYear','DJU annuels normaux','number',''],['seasonDays','Jours de chauffe (sans météo)','number','j'],['initBags','Stock initial','number','sacs'],['alertBags','Alerte stock bas (notif)','number','sacs'],['warnBags','Stock critique (notif + rouge)','number','sacs'],['city','Ville météo','text',''],['lat','Latitude','number',''],['lon','Longitude','number','']];
 
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.settings&&j.settings.product==='Woodstock densifié Ø 8,5 XL')j.settings.product=DEF.product;if(j)return{settings:{...DEF,...j.settings},purchases:j.purchases||[],usage:j.usage||[],wx:j.wx||{}}}catch(e){}return{settings:{...DEF},purchases:[],usage:[],wx:{}}}
 let S=load();
@@ -195,7 +201,7 @@ function dual(l,a,b,sub){const d=S.settings.disc;return `<div class="kpi"><div c
 
 function renderKPI(c){
   const s=c.s,K=[];
-  K.push(kpi('Stock restant',nf(c.stock,0)+' kg',`${nf(c.stock/s.bagKg,1)} sacs · ≈ ${nf(c.stock/(s.bagKg/s.logsBag),0)} bûches`+(c.daysLeft!=null?` · ≈ ${nf(c.daysLeft,0)} j au rythme actuel`:''),c.stock<s.bagKg*2?'warn':''));
+  K.push(kpi('Stock restant',nf(c.stock,0)+' kg',`${nf(c.stock/s.bagKg,1)} sacs · ≈ ${nf(c.stock/(s.bagKg/s.logsBag),0)} bûches`+(c.daysLeft!=null?` · ≈ ${nf(c.daysLeft,0)} j au rythme actuel`:''),c.stock<s.bagKg*s.warnBags?'warn':''));
   K.push(kpi('Consommé',nf(c.used,0)+' kg',`${nf(c.used/s.bagKg,1)} sacs`+(c.perDay!=null?` · ${nf(c.perDay,2)} kg/j de moyenne`:'')));
   K.push(kpi('Rythme (14 derniers jours)',c.rate!=null?nf(c.rate,2)+' kg/j':'—',c.fc!=null?`Prévision 7 j : ≈ ${nf(c.fc,0)} kg`:'Prévision 7 j : besoin de la météo'));
   K.push(kpi('Sensibilité météo',c.ratio!=null?nf(c.ratio,3)+' kg/DJU':'—',c.reg?`corrélation r = ${nf(c.reg.r,2)} (R² ${nf(c.reg.r*c.reg.r,2)})`:'données insuffisantes'));
@@ -303,7 +309,25 @@ function renderTables(c){
   $('#t-pur').innerHTML=`<tr><th>Date</th><th>Sacs</th><th>Prix/sac</th><th>Total</th><th></th></tr>`+(ps.length?ps.map(p=>{const tot=p.bags*p.price*(p.disc?1-s.disc/100:1);return `<tr><td>${dm(p.date)}/${p.date.slice(0,4)}</td><td>${p.bags}</td><td>${eur(p.price)}</td><td>${eur(tot)}${p.disc?` <span class="sub">(−${nf(s.disc,0)} %)</span>`:''}</td><td><button class="x" data-dp="${p.id}">✕</button></td></tr>`}).join(''):'<tr><td colspan="5">—</td></tr>');
 }
 
-function render(){const c=compute();renderKPI(c);renderCharts(c);renderTables(c);$('#p-disc-l').textContent='−'+nf(S.settings.disc,0)+' %';document.title='Suivi bois – '+nf(c.stock,0)+' kg en stock'}
+function render(){const c=compute();renderKPI(c);renderCharts(c);renderTables(c);$('#p-disc-l').textContent='−'+nf(S.settings.disc,0)+' %';document.title='Suivi bois – '+nf(c.stock,0)+' kg en stock';checkAlert(c)}
+
+/* ---------- alerte stock bas ---------- */
+const ALK='poele_bois_alert';
+function notifState(){return!('Notification' in window)?'non supporté par ce navigateur':Notification.permission==='granted'?'activées':Notification.permission==='denied'?'bloquées (à réactiver dans les réglages du navigateur)':'non activées'}
+function renderNotif(){$('#notif-s').textContent='Notifications : '+notifState()+'. Deux alertes : à '+nf(S.settings.alertBags,0)+' sacs (pense à chercher du bois) et sous '+nf(S.settings.warnBags,0)+' sacs (critique). Elles ne partent que si la page est ouverte.'}
+function checkAlert(c){
+  const s=c.s,bags=c.stock/s.bagKg,crit=bags<s.warnBags,low=bags<=s.alertBags+1e-9,lvl=crit?2:low?1:0,el=$('#alert');
+  el.classList.toggle('on',low);el.classList.toggle('crit',crit);
+  const msg=lvl===2?'Stock critique : '+nf(bags,1)+' sac(s) restant(s) !':'Stock bas : '+nf(bags,1)+' sac(s) restant(s) — pense à chercher du bois.';
+  if(low)el.textContent=(lvl===2?'🚨 ':'⚠️ ')+msg;
+  let prev=0;try{prev=parseInt(localStorage.getItem(ALK))||0}catch(e){}
+  if(lvl>prev){try{if('Notification' in window&&Notification.permission==='granted')new Notification('🔥 Suivi bois – Poêle',{body:msg,icon:FAV,tag:'stock-bas-'+lvl})}catch(e){}}
+  if(lvl!==prev){try{localStorage.setItem(ALK,String(lvl))}catch(e){}}
+}
+$('#notif').onclick=()=>{
+  if(!('Notification' in window)){renderNotif();return}
+  Notification.requestPermission().then(renderNotif).catch(renderNotif);
+};
 
 /* ---------- paramètres ---------- */
 function buildSettings(){
@@ -356,7 +380,7 @@ $('#demo').onclick=()=>{
 };
 
 $('#u-date').value=today();$('#p-date').value=today();$('#p-price').value=S.settings.bagPrice;
-buildSettings();render();fetchWeather();
+buildSettings();render();renderNotif();fetchWeather();
 </script>
 </body>
 </html>
