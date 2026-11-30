@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ménage de dossier</title>
+<link rel="icon" id="ico" type="image/svg+xml" href="data:,">
+<style>
+:root{--bg:#14161a;--panel:#1c1f26;--line:#2b303a;--txt:#e4e6eb;--dim:#8b93a1;--del:#e5484d;--keep:#30a46c;--acc:#4c8dff}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--txt);font:14px/1.4 system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+header label.btn,header button,select,input[type=text]{background:#252a34;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font:inherit}
+header label.btn,header button{cursor:pointer}
+header label.btn:hover,header button:hover{border-color:var(--acc)}
+input[type=text]{min-width:200px}
+#path{flex:1;min-width:240px}
+main{flex:1;display:grid;grid-template-columns:340px 1fr;grid-template-rows:1fr 220px;min-height:0}
+#list{grid-row:1/3;overflow:auto;border-right:1px solid var(--line)}
+.row{display:flex;gap:6px;align-items:center;padding:5px 10px;border-bottom:1px solid #20242c;cursor:pointer;border-left:4px solid transparent}
+.row:hover{background:#20242c}
+.row.sel{background:#26304a}
+.row.del{border-left-color:var(--del)}
+.row.keep{border-left-color:var(--keep)}
+.row .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.row.del .n{text-decoration:line-through;color:var(--dim)}
+.row .s{color:var(--dim);font-size:12px;white-space:nowrap}
+.row .b{color:#e5b45a;font-size:12px;white-space:nowrap}
+#prev{display:flex;flex-direction:column;min-height:0;min-width:0}
+#meta{padding:8px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#meta .name{flex:1;word-break:break-all}
+#meta small{color:var(--dim)}
+.act{border:0;border-radius:6px;padding:6px 12px;color:#fff;cursor:pointer;font:inherit}
+.act.d{background:var(--del)}.act.k{background:var(--keep)}.act.u{background:#444b59}
+#view{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:auto;padding:8px}
+#view img,#view video{max-width:100%;max-height:100%}
+#view iframe{width:100%;height:100%;border:0;background:#fff}
+#view pre{align-self:flex-start;width:100%;white-space:pre-wrap;word-break:break-word;margin:0;font:12px/1.4 ui-monospace,monospace}
+#out{border-top:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;padding:8px 12px;gap:6px;min-height:0}
+#out .bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#out textarea{flex:1;min-height:0;resize:none;background:#101216;color:#c9f0d2;border:1px solid var(--line);border-radius:6px;padding:8px;font:12px/1.4 ui-monospace,monospace}
+.dim{color:var(--dim)}
+kbd{background:#2a2f3a;border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+@media(max-width:800px){main{grid-template-columns:1fr;grid-template-rows:200px 1fr 220px}#list{grid-row:1;border-right:0}}
+</style>
+</head>
+<body>
+<header>
+  <label class="btn">📁 Choisir un dossier<input id="pick" type="file" webkitdirectory multiple hidden></label>
+  <input id="path" type="text" placeholder="Chemin absolu du dossier choisi, ex. /home/guillaume/Vidéos">
+  <select id="fType"><option value="">Tous types</option><option value="image">Images</option><option value="video">Vidéos</option><option value="audio">Audio</option><option value="pdf">PDF</option><option value="text">Texte</option><option value="other">Autres</option></select>
+  <select id="fStat"><option value="">Tous statuts</option><option value="none">Non revus</option><option value="del">À supprimer</option><option value="keep">Gardés</option><option value="dup">Doublons</option></select>
+  <select id="sort"><option value="path">Tri : chemin</option><option value="size">Tri : taille ↓</option><option value="date">Tri : date ↑</option><option value="dateD">Tri : date ↓</option></select>
+  <input id="q" type="text" placeholder="Filtrer par nom" style="min-width:140px">
+  <button id="dups" title="Cherche les fichiers identiques (taille puis SHA-256)">🔍 Doublons</button>
+  <button id="dedupe" title="Garde un exemplaire par groupe, marque les autres à supprimer">Marquer les copies</button>
+  <button id="exp" title="Télécharge les marques en JSON">⬇ Exporter</button>
+  <label class="btn">⬆ Importer<input id="imp" type="file" accept=".json,application/json" hidden></label>
+  <button id="reset" title="Efface toutes les marques de ce dossier">Réinitialiser</button>
+</header>
+<main>
+  <div id="list"></div>
+  <section id="prev">
+    <div id="meta"><span class="dim">Choisis un dossier pour commencer. Raccourcis : <kbd>↑</kbd><kbd>↓</kbd> naviguer, <kbd>D</kbd> à supprimer, <kbd>G</kbd> garder, <kbd>U</kbd> démarquer, <kbd>Espace</kbd> lecture vidéo.</span></div>
+    <div id="view"></div>
+  </section>
+  <section id="out">
+    <div class="bar">
+      <select id="mode">
+        <option value="trash">gio trash (corbeille, récupérable)</option>
+        <option value="mv">mv vers ~/A_SUPPRIMER</option>
+        <option value="rm">rm (définitif)</option>
+      </select>
+      <button id="copy">Copier les commandes</button>
+      <span id="stats" class="dim"></span>
+    </div>
+    <textarea id="cmd" readonly spellcheck="false"></textarea>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let all=[],view=[],idx=-1,marks={},root='',url=null;
+const EXT={image:'jpg jpeg png gif webp bmp svg avif',video:'mp4 webm mkv mov avi m4v ogv',audio:'mp3 wav flac ogg m4a opus aac',pdf:'pdf',text:'txt md csv json log xml html css js py sh ini conf yml yaml'};
+const kindOf=f=>{const e=f.name.split('.').pop().toLowerCase();for(const k in EXT)if(EXT[k].split(' ').includes(e))return k;
+  if(f.type.startsWith('image/'))return'image';if(f.type.startsWith('video/'))return'video';return'other'};
+const fmt=n=>n<1024?n+' o':n<1048576?(n/1024).toFixed(1)+' Ko':n<1073741824?(n/1048576).toFixed(1)+' Mo':(n/1073741824).toFixed(2)+' Go';
+const sq=s=>"'"+s.replace(/'/g,"'\\''")+"'";
+const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+
+$('pick').onchange=e=>{
+  const fs=[...e.target.files];if(!fs.length)return;
+  root=fs[0].webkitRelativePath.split('/')[0];
+  all=fs.map(f=>({f,rel:f.webkitRelativePath.split('/').slice(1).join('/'),size:f.size,date:f.lastModified,kind:kindOf(f)}));
+  try{marks=JSON.parse(lsGet('menage:marks:'+root)||'{}')}catch(_){marks={}}
+  $('path').value=lsGet('menage:path:'+root)||'';
+  dupInfo='';idx=-1;build();if(view.length)select(0);
+};
+$('path').oninput=()=>{lsSet('menage:path:'+root,$('path').value);cmds()};
+['fType','fStat','sort','q'].forEach(i=>$(i).oninput=()=>{build()});
+$('mode').onchange=cmds;
+$('reset').onclick=()=>{if(confirm('Effacer toutes les marques ?')){marks={};save();build()}};
+$('copy').onclick=async()=>{const t=$('cmd').value;try{await navigator.clipboard.writeText(t)}catch(_){$('cmd').select();document.execCommand('copy')}$('copy').textContent='Copié ✔';setTimeout(()=>$('copy').textContent='Copier les commandes',1200)};
+
+function save(){lsSet('menage:marks:'+root,JSON.stringify(marks))}
+function build(){
+  const t=$('fType').value,s=$('fStat').value,q=$('q').value.toLowerCase(),so=$('sort').value;
+  view=all.filter(x=>(!t||x.kind===t)&&(!s||(s==='none'?!marks[x.rel]:s==='dup'?!!x.dup:marks[x.rel]===s))&&(!q||x.rel.toLowerCase().includes(q)));
+  view.sort(so==='size'?(a,b)=>b.size-a.size:so==='date'?(a,b)=>a.date-b.date:so==='dateD'?(a,b)=>b.date-a.date:(a,b)=>a.rel.localeCompare(b.rel));
+  if(s==='dup')view.sort((a,b)=>a.dupN-b.dupN||a.rel.localeCompare(b.rel));
+  const L=$('list');L.textContent='';const fr=document.createDocumentFragment();
+  view.forEach((x,i)=>{const d=document.createElement('div');d.className='row';d.dataset.i=i;
+    d.innerHTML='<span class="n"></span><span class="b"></span><span class="s"></span>';d.firstChild.textContent='\u200E'+x.rel;d.lastChild.textContent=fmt(x.size);
+    if(x.dup){const b=d.children[1];b.textContent='⧉'+x.dupN+(x.prob?'~':'');b.title=x.prob?'Doublon probable (gros fichier, hash partiel)':'Doublon exact, groupe '+x.dupN}
+    d.onclick=()=>select(i);fr.appendChild(d)});
+  L.appendChild(fr);view.forEach((_,i)=>paint(i));idx=-1;cmds();
+}
+function paint(i){const r=$('list').children[i];if(!r)return;const m=marks[view[i].rel]||'';r.classList.toggle('del',m==='del');r.classList.toggle('keep',m==='keep');r.classList.toggle('sel',i===idx)}
+function select(i){
+  if(i<0||i>=view.length)return;const old=idx;idx=i;paint(old);paint(i);
+  $('list').children[i].scrollIntoView({block:'nearest'});show(view[i]);
+}
+async function show(x){
+  if(url){URL.revokeObjectURL(url);url=null}
+  const v=$('view'),m=$('meta');v.textContent='';
+  m.innerHTML='<span class="name"></span><small></small><button class="act d">À supprimer (D)</button><button class="act k">Garder (G)</button><button class="act u">Démarquer (U)</button>';
+  m.querySelector('.name').textContent=x.rel;
+  m.querySelector('small').textContent=fmt(x.size)+' · '+new Date(x.date).toLocaleString('fr-FR');
+  m.querySelector('.d').onclick=()=>mark('del');m.querySelector('.k').onclick=()=>mark('keep');m.querySelector('.u').onclick=()=>mark('');
+  const cur=idx;
+  if(x.kind==='text'){const t=await x.f.slice(0,20000).text();if(cur!==idx)return;const p=document.createElement('pre');p.textContent=t+(x.size>20000?'\n\n[… tronqué]':'');v.appendChild(p);return}
+  if(x.kind==='other'){v.innerHTML='<span class="dim">Pas d\'aperçu pour ce type de fichier.</span>';return}
+  url=URL.createObjectURL(x.f);let el;
+  if(x.kind==='image'){el=new Image();el.src=url}
+  else if(x.kind==='video'||x.kind==='audio'){el=document.createElement(x.kind);el.src=url;el.controls=true;el.preload='metadata'}
+  else{el=document.createElement('iframe');el.src=url}
+  v.appendChild(el);
+}
+function mark(s,advance=true){
+  if(idx<0)return;const k=view[idx].rel;if(s)marks[k]=s;else delete marks[k];save();paint(idx);cmds();
+  if(advance&&s)select(idx+1);
+}
+function cmds(){
+  const base=$('path').value.trim().replace(/\/+$/,'');const mode=$('mode').value;
+  const sel=all.filter(x=>marks[x.rel]==='del').sort((a,b)=>a.rel.localeCompare(b.rel));
+  const tot=sel.reduce((a,x)=>a+x.size,0);
+  $('stats').textContent=`${sel.length} à supprimer · ${fmt(tot)} · ${Object.values(marks).filter(v=>v==='keep').length} gardés · ${all.length} fichiers`+dupInfo;
+  if(!sel.length){$('cmd').value='';return}
+  const P=x=>base?base+'/'+x.rel:x.rel;
+  let o=[`# ${sel.length} fichiers, ${fmt(tot)} — relis avant de coller`];
+  if(!base)o.push(`# Chemin non renseigné : lance ces commandes depuis le dossier "${root}"`);
+  if(mode==='mv')o.push('mkdir -p ~/A_SUPPRIMER');
+  sel.forEach(x=>o.push(mode==='rm'?`rm -v -- ${sq(P(x))}`:mode==='trash'?`gio trash -- ${sq(P(x))}`:`mv -v --backup=numbered -- ${sq(P(x))} ~/A_SUPPRIMER/`));
+  $('cmd').value=o.join('\n');
+}
+/* ---- Doublons ---- */
+let dupInfo='',busy=false;
+const BIG=500*1048576,MB=1048576;
+async function hashFile(f){
+  let buf;
+  if(f.size<=BIG)buf=await f.arrayBuffer();
+  else{const m=Math.floor(f.size/2);buf=await new Blob([f.slice(0,MB),f.slice(m,m+MB),f.slice(f.size-MB)]).arrayBuffer()}
+  const h=await crypto.subtle.digest('SHA-256',buf);
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('')+(f.size>BIG?'~':'');
+}
+$('dups').onclick=async()=>{
+  if(!all.length||busy)return;busy=true;
+  all.forEach(x=>{delete x.dup;delete x.dupN;delete x.prob});
+  const bySize={};all.forEach(x=>{if(x.size>0)(bySize[x.size]=bySize[x.size]||[]).push(x)});
+  const cand=Object.values(bySize).filter(g=>g.length>1).flat();
+  const hs={};let done=0;
+  for(const x of cand){
+    try{const h=await hashFile(x.f);(hs[h]=hs[h]||[]).push(x)}catch(e){}
+    if(++done%3===0||done===cand.length)$('stats').textContent=`Calcul des empreintes ${done}/${cand.length}…`;
+  }
+  let n=0,waste=0;
+  Object.entries(hs).filter(([,g])=>g.length>1).forEach(([h,g])=>{
+    n++;g.forEach(x=>{x.dup=true;x.dupN=n;x.prob=h.endsWith('~')});waste+=g[0].size*(g.length-1);
+  });
+  dupInfo=n?` · ${n} groupes de doublons (${fmt(waste)} récupérables)`:' · aucun doublon';
+  busy=false;$('fStat').value=n?'dup':'';build();if(view.length)select(0);
+};
+$('dedupe').onclick=()=>{
+  const g={};all.filter(x=>x.dup&&!x.prob).forEach(x=>(g[x.dupN]=g[x.dupN]||[]).push(x));
+  const groups=Object.values(g);
+  if(!groups.length){alert("Aucun doublon exact : lance d'abord « Doublons ».");return}
+  const skipped=all.filter(x=>x.dup&&x.prob).length;
+  const nb=groups.reduce((a,m)=>a+m.length-1,0);
+  if(!confirm(`${groups.length} groupes : garder le fichier au chemin le plus court (puis ordre alphabétique) et marquer les ${nb} autres à supprimer ?`+(skipped?`\n${skipped} fichiers en doublons « probables » (~, gros fichiers) sont ignorés.`:'')))return;
+  groups.forEach(m=>{m.sort((a,b)=>a.rel.length-b.rel.length||a.rel.localeCompare(b.rel));marks[m[0].rel]='keep';m.slice(1).forEach(x=>marks[x.rel]='del')});
+  save();build();
+};
+/* ---- Export / import des marques ---- */
+$('exp').onclick=()=>{
+  if(!root)return;
+  const blob=new Blob([JSON.stringify({app:'menage',root,path:$('path').value.trim(),marks},null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='menage_'+root+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('imp').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  if(!root){alert("Choisis d'abord le dossier.");return}
+  try{
+    const j=JSON.parse(await f.text());if(!j||typeof j.marks!=='object')throw 0;
+    const present=new Set(all.map(x=>x.rel));let ok=0,miss=0;
+    for(const [k,v] of Object.entries(j.marks)){
+      if(v!=='del'&&v!=='keep')continue;
+      if(!present.has(k)){miss++;continue}
+      marks[k]=v;ok++;
+    }
+    if(j.path&&!$('path').value.trim()){$('path').value=j.path;lsSet('menage:path:'+root,j.path)}
+    save();build();alert(`${ok} marques appliquées, ${miss} ignorées (fichier absent du dossier).`);
+  }catch(_){alert('Fichier JSON invalide.')}
+};
+/* ---- Favicon ---- */
+(()=>{
+  const s="<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='#1c1f26'/><path d='M12 28h28l8 10h40v42H12z' fill='#4c8dff'/><circle cx='74' cy='72' r='22' fill='#e5484d'/><path d='M65 63l18 18M83 63l-18 18' stroke='#fff' stroke-width='6' stroke-linecap='round'/></svg>";
+  $('ico').href='data:image/svg+xml,'+encodeURIComponent(s);
+})();
+
+document.addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)||e.ctrlKey||e.metaKey)return;
+  const k=e.key.toLowerCase();
+  if(e.key==='ArrowDown'){e.preventDefault();select(idx+1)}
+  else if(e.key==='ArrowUp'){e.preventDefault();select(idx-1)}
+  else if(k==='d'||e.key==='Delete')mark('del');
+  else if(k==='g')mark('keep');
+  else if(k==='u')mark('',false);
+  else if(e.key===' '){const m=$('view').querySelector('video,audio');if(m){e.preventDefault();m.paused?m.play():m.pause()}}
+});
+</script>
+</body>
+</html>
