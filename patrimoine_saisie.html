@@ -98,7 +98,7 @@ body {
   font-family: 'DM Mono', 'Courier New', monospace;
   font-size: 13px;
   min-height: 100vh;
-  padding-bottom: 136px;
+  padding-bottom: 84px;
 }
 
 @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@300;400;500&family=Syne:wght@700;800&display=swap');
@@ -675,7 +675,7 @@ select option { background: var(--surface2); }
 /* ═══ TOAST ═══ */
 #toast {
   position: fixed;
-  bottom: 90px;
+  bottom: 64px;
   left: 50%;
   transform: translateX(-50%) translateY(20px);
   background: var(--green);
@@ -695,7 +695,7 @@ select option { background: var(--surface2); }
 
 #undo-toast {
   position: fixed;
-  bottom: 90px;
+  bottom: 64px;
   left: 50%;
   transform: translateX(-50%) translateY(20px);
   background: var(--surface2);
@@ -739,17 +739,17 @@ select option { background: var(--surface2); }
   background: rgba(26,30,36,0.97);
   backdrop-filter: blur(16px);
   border-top: 1px solid var(--border);
-  padding: 8px 16px 10px;
+  padding: 5px 16px 6px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
   z-index: 200;
   max-width: 640px;
   margin: 0 auto;
 }
 .bottom-bar-row {
   display: flex;
-  gap: 10px;
+  gap: 8px;
 }
 .last-json-info {
   font-family: 'DM Mono', monospace;
@@ -763,10 +763,10 @@ select option { background: var(--surface2); }
 }
 .bar-btn {
   flex: 1;
-  padding: 12px 8px;
-  border-radius: 10px;
+  padding: 4px 8px;
+  border-radius: 8px;
   font-family: 'DM Mono', monospace;
-  font-size: 12px;
+  font-size: 16px;
   font-weight: 500;
   cursor: pointer;
   border: 1px solid var(--border);
@@ -777,7 +777,7 @@ select option { background: var(--surface2); }
   justify-content: center;
   gap: 6px;
   transition: all 0.18s;
-  min-height: 48px;
+  min-height: 34px;
 }
 .bar-btn:hover, .bar-btn:active { border-color: var(--accent); color: var(--accent); }
 .bar-btn.primary { background: var(--accent); color: #1a1e24; border-color: var(--accent); }
@@ -1244,7 +1244,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
 
 <!-- ═══ HEADER ═══ -->
 <div class="header">
-  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.4 · 29/11/2026 · CàT échéance + gain</div></div>
+  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.4</div></div>
   <div class="header-btns">
     <span class="version-badge" id="versionBadge" title="numéro de version des données — sert à comparer rapidement PC et smartphone">v0</span>
     <span class="save-status" id="saveStatus">✓ Copié</span>
@@ -1734,10 +1734,9 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
 <div class="bottom-bar">
   <div id="lastJsonInfo" class="last-json-info">Dernier JSON : —</div>
   <div class="bottom-bar-row">
-    <button class="bar-btn" onclick="loadJSON()">📂 Charger JSON</button>
-    <button class="bar-btn primary" onclick="exportJSON()">💾 Enregistrer JSON</button>
-    <button class="bar-btn" onclick="exportRapportIA()" title="Génère un rapport texte complet (patrimoine, dépenses, investissements…) copié dans le presse-papiers, prêt à coller dans une IA">🤖 Rapport IA</button>
-    <button class="bar-btn" onclick="resetDashboardVersion()" title="Remet le compteur de version à 0">↺ Réinit. version</button>
+    <button class="bar-btn" onclick="loadJSON()" title="Charger JSON" aria-label="Charger JSON">📂</button>
+    <button class="bar-btn primary" onclick="exportJSON()" title="Enregistrer JSON" aria-label="Enregistrer JSON">💾</button>
+    <button class="bar-btn" onclick="resetDashboardVersion()" title="Réinit. version (remet le compteur de version à 0)" aria-label="Réinit. version">↺</button>
   </div>
 </div>
 
