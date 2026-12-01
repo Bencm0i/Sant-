@@ -1736,7 +1736,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
   <div class="bottom-bar-row">
     <button class="bar-btn" onclick="loadJSON()" title="Charger JSON" aria-label="Charger JSON">📂</button>
     <button class="bar-btn primary" onclick="exportJSON()" title="Enregistrer JSON" aria-label="Enregistrer JSON">💾</button>
-    <button class="bar-btn" onclick="resetDashboardVersion()" title="Réinit. version (remet le compteur de version à 0)" aria-label="Réinit. version">↺</button>
+    <button class="bar-btn" id="btnRefreshAll" onclick="refreshAllInvestments()" title="Mettre à jour tous les investissements (PEA, CTO, Revolut, AV, BTC, change)" aria-label="Mettre à jour les investissements">⟳</button>
   </div>
 </div>
 
@@ -4160,15 +4160,35 @@ function persistData() {
   updateVersionBadge();
 }
 // N'incrémente la version que lors d'un export réel (bouton "Enregistrer JSON"), pas à chaque autosave.
+// Après v99, le compteur repasse automatiquement à 0.
 function bumpVersion() {
-  DATA._version = (DATA._version || 0) + 1;
+  const v = DATA._version || 0;
+  DATA._version = v >= 99 ? 0 : v + 1;
   persistData();
 }
-function resetDashboardVersion() {
-  if (!confirm('Remettre le compteur de version à 0 ? (actuellement v' + (DATA._version||0) + ')')) return;
-  DATA._version = 0;
-  persistData();
-  showToast('✓ Compteur de version réinitialisé');
+// Met à jour tous les investissements : cours live (PEA, CTO, Revolut, AV), wallets BTC, change EUR/USD et bandeau
+let _refreshAllBusy = false;
+async function refreshAllInvestments() {
+  if (_refreshAllBusy) return;
+  _refreshAllBusy = true;
+  const btn = document.getElementById('btnRefreshAll');
+  if (btn) { btn.disabled = true; btn.style.opacity = '.5'; }
+  showToast('⟳ Mise à jour des investissements…');
+  const jobs = [
+    fetchAllInvPrices('pea'),
+    fetchAllInvPrices('cto'),
+    fetchAllInvPrices('revolut'),
+    fetchAllAvPrices(),
+    syncAllBtcWallets()
+  ].map(j => Promise.resolve(j).catch(e => console.warn('refreshAll:', e)));
+  const band = document.getElementById('tickerBand');
+  if (band) band.click(); // taux EUR/USD + bandeau des cours
+  await Promise.allSettled(jobs);
+  try { if (typeof window.updateKPITickers === 'function') window.updateKPITickers(); } catch(_) {}
+  autoSave();
+  showToast('✓ Investissements mis à jour');
+  if (btn) { btn.disabled = false; btn.style.opacity = ''; }
+  _refreshAllBusy = false;
 }
 let athTimer; // timer séparé pour ATH — délai plus long pour éviter enregistrement erroné
 function autoSave() {
