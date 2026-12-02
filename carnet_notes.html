@@ -3060,6 +3060,9 @@ mark{background:#f3d98a;color:var(--ink);border-radius:2px;}
   font-family:'IBM Plex Mono',monospace;font-weight:700;font-size:0.76rem;
   color:var(--accent);background:#fff;border:1.5px solid var(--accent);border-radius:999px;padding:1px 9px;
 }
+.sec-copy-btn{margin-left:auto;flex-shrink:0;font-family:'IBM Plex Mono',monospace;font-size:0.7rem;font-weight:600;padding:2px 9px;border-radius:6px;border:1.5px solid var(--line);background:#fff;color:var(--ink-soft);cursor:pointer;transition:all .15s;}
+.sec-copy-btn:hover{border-color:var(--accent);color:var(--accent);}
+.sec-copy-btn.copied{background:var(--accent);border-color:var(--accent);color:#fff;}
 .tag-accordion-desc{font-family:'Inter',sans-serif;font-size:0.86rem;color:var(--ink);}
 .tag-accordion-item .accordion-body{padding:12px 16px;border-top:1.5px solid var(--line);}
 .tag-accordion-item .accordion-body > *:last-child{margin-bottom:0;}
@@ -6155,7 +6158,54 @@ function shortenPath(path){
   return head + sep + '…' + sep + parts.slice(-2).join(sep);
 }
 
+function sectionPlainText(item){
+  const body = item.querySelector('.accordion-body');
+  const head = item.querySelector('summary');
+  if(!body) return '';
+  const clone = body.cloneNode(true);
+  clone.querySelectorAll('.inline-copy-btn').forEach(b=>b.remove());
+  clone.querySelectorAll('code[data-full-path]').forEach(c=>{ c.textContent = c.dataset.fullPath; });
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;left:-99999px;top:0;width:700px;white-space:normal;';
+  box.appendChild(clone);
+  document.body.appendChild(box);
+  let txt = clone.innerText || clone.textContent || '';
+  box.remove();
+  let title = '';
+  if(head){
+    const t = head.querySelector('.tag-accordion-tag'), d = head.querySelector('.tag-accordion-desc');
+    if(t) title = t.textContent + (d && d.textContent ? ': ' + d.textContent : '');
+  }
+  return (title ? title + '\n' : '') + txt.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function addSectionCopyButtons(container){
+  container.querySelectorAll('details.tag-accordion-item').forEach(item=>{
+    const sum = item.querySelector('summary');
+    if(!sum || sum.querySelector('.sec-copy-btn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sec-copy-btn';
+    btn.title = 'Copier tout le contenu de cette section';
+    btn.textContent = '📋 Copier';
+    btn.addEventListener('click', e=>{
+      e.preventDefault();
+      e.stopPropagation();
+      copyTextToClipboard(sectionPlainText(item)).then(()=>{
+        btn.textContent = '✓ Copié';
+        btn.classList.add('copied');
+        setTimeout(()=>{ btn.textContent = '📋 Copier'; btn.classList.remove('copied'); }, 1200);
+      }).catch(()=>{
+        btn.textContent = '⚠ Échec';
+        setTimeout(()=>{ btn.textContent = '📋 Copier'; }, 1200);
+      });
+    });
+    sum.appendChild(btn);
+  });
+}
+
 function addInlineCopyButtons(container){
+  addSectionCopyButtons(container);
   container.querySelectorAll('code').forEach(code=>{
     if(code.closest('pre')) return; // bloc de code multi-lignes, pas concerné
     if(!code.dataset.fullPath && extractFilePath(code.textContent)){
