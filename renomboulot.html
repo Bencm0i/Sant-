@@ -221,6 +221,21 @@
   .tcopy.copied{background:var(--accent2);}
   .tcopy:disabled{opacity:.35;cursor:default;}
   .tdel{background:none;border:none;color:var(--danger);font-size:1.15rem;cursor:pointer;padding:0 6px;line-height:1;}
+
+  /* ---- Onglet Date ---- */
+  .drop{
+    border:2px dashed var(--border);border-radius:14px;background:var(--panel2);
+    padding:28px 14px;text-align:center;color:var(--muted);font-size:.9rem;
+    cursor:pointer;transition:border-color .15s,background .15s;margin-bottom:14px;
+  }
+  .drop.over{border-color:var(--accent);background:#1a2335;color:var(--text);}
+  .drop b{display:block;color:var(--text);font-size:1rem;margin-bottom:4px;}
+  input[type=date]{
+    background:var(--panel2);border:1px solid var(--border);color:var(--text);
+    padding:9px 10px;border-radius:9px;font-size:.88rem;outline:none;color-scheme:dark;font-family:inherit;
+  }
+  .dt-opts{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:6px;}
+  .out-line .orig{display:block;font-size:.72rem;color:var(--muted);margin-bottom:2px;word-break:break-all;}
 </style>
 </head>
 <body>
@@ -233,6 +248,7 @@
     <div class="tab" data-tab="indice">Indices</div>
     <div class="tab" data-tab="tri">Trigrammes</div>
     <div class="tab" data-tab="batch">Suivi</div>
+    <div class="tab" data-tab="date">Date</div>
   </div>
 
   <!-- ===================== TAB 1 : RENOMMAGE ===================== -->
@@ -362,6 +378,44 @@
       <button class="btn secondary small" id="copyAllBtn">Copier tous les noms</button>
       <button class="clear" id="clearBatchBtn" style="margin:0;">Vider la liste</button>
     </div>
+  </div>
+
+  <!-- ===================== TAB : DATE ===================== -->
+  <div class="panel" id="panel-date">
+    <div class="card">
+      <div class="drop" id="dtDrop">
+        <b>Glisse un ou plusieurs fichiers ici</b>
+        ou clique pour les choisir
+        <input type="file" id="dtFile" multiple hidden>
+      </div>
+
+      <div class="sec-title">Date à utiliser</div>
+      <div class="row-opts" style="margin-top:0;">
+        <label class="opt"><input type="radio" name="dtSrc" value="today" checked> aujourd'hui</label>
+        <label class="opt"><input type="radio" name="dtSrc" value="file"> date de modif. du fichier</label>
+        <label class="opt"><input type="radio" name="dtSrc" value="custom"> choisie :</label>
+        <input type="date" id="dtCustom">
+      </div>
+
+      <div class="dt-opts" style="margin-top:10px;">
+        <select class="sep" id="dtSep" title="Séparateur après la date">
+          <option value="_">sép _</option>
+          <option value="-">sép -</option>
+          <option value=" ">sép espace</option>
+          <option value="">sans sép</option>
+        </select>
+        <label class="opt"><input type="checkbox" id="dtReplace" checked> remplacer une date déjà présente</label>
+      </div>
+    </div>
+
+    <div class="result-label" id="dtCount">Résultat</div>
+    <div id="dtOut"></div>
+    <div class="btn-row" style="margin-top:6px;">
+      <button class="btn" id="dtCopyAll">Copier tout</button>
+      <button class="btn secondary" id="dtToBatch">Envoyer vers le suivi</button>
+      <button class="btn secondary" id="dtReset">Vider</button>
+    </div>
+    <div class="hint">Format : AAAA-MM-JJ + séparateur + nom d'origine (extension conservée), ex. 2026-12-02_plan.pdf. Le navigateur ne peut pas renommer le fichier sur le disque : le nouveau nom se copie, puis tu le colles dans l'explorateur (F2).</div>
   </div>
 
 </div>
@@ -934,6 +988,99 @@ renderRows();
 
   search.addEventListener('input', () => render());
   render();
+})();
+
+/* ===================== TAB : DATE ===================== */
+(function(){
+  const drop=$('dtDrop'), fileIn=$('dtFile'), out=$('dtOut'), count=$('dtCount');
+  const sep=$('dtSep'), rep=$('dtReplace'), custom=$('dtCustom');
+  let files=[]; // {name, mtime}
+  let results=[];
+
+  const pad = n => String(n).padStart(2,'0');
+  const fmt = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  custom.value = fmt(new Date());
+
+  function dateFor(f){
+    const src = document.querySelector('input[name="dtSrc"]:checked').value;
+    if(src==='file') return fmt(new Date(f.mtime));
+    if(src==='custom') return custom.value || fmt(new Date());
+    return fmt(new Date());
+  }
+
+  function build(){
+    results = files.map(f => {
+      let name = f.name;
+      if(rep.checked){
+        // retire une date existante en tête : AAAA-MM-JJ, AAAA_MM_JJ, AAAAMMJJ (+ séparateur)
+        name = name.replace(/^(?:\d{4}[-_.]\d{2}[-_.]\d{2}|\d{8})[\s_-]*/, '');
+      }
+      return { orig: f.name, name: dateFor(f) + sep.value + name };
+    });
+    render();
+  }
+
+  function render(){
+    out.innerHTML='';
+    count.textContent = results.length>1 ? 'Résultats ('+results.length+')' : 'Résultat';
+    if(!results.length){
+      const d=document.createElement('div'); d.className='out-line';
+      d.innerHTML='<span class="t" style="color:var(--muted)">en attente d\'un fichier...</span>';
+      out.appendChild(d); return;
+    }
+    results.forEach(r => {
+      const line=document.createElement('div'); line.className='out-line';
+      const t=document.createElement('span'); t.className='t';
+      const o=document.createElement('span'); o.className='orig'; o.textContent=r.orig;
+      t.appendChild(o); t.appendChild(document.createTextNode(r.name));
+      const b=document.createElement('button'); b.className='copy'; b.textContent='Copier';
+      b.addEventListener('click', () => {
+        navigator.clipboard.writeText(r.name).then(() => {
+          b.textContent='Copié !'; b.classList.add('copied');
+          setTimeout(()=>{ b.textContent='Copier'; b.classList.remove('copied'); },1000);
+        });
+      });
+      line.appendChild(t); line.appendChild(b);
+      out.appendChild(line);
+    });
+  }
+
+  function addFiles(list){
+    Array.from(list).forEach(f => files.push({ name:f.name, mtime:f.lastModified }));
+    build();
+  }
+
+  drop.addEventListener('click', () => fileIn.click());
+  fileIn.addEventListener('change', () => { addFiles(fileIn.files); fileIn.value=''; });
+  ['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { if(e.dataTransfer && e.dataTransfer.files) addFiles(e.dataTransfer.files); });
+  // évite que le navigateur ouvre le fichier s'il est lâché à côté de la zone
+  ['dragover','drop'].forEach(ev => window.addEventListener(ev, e => e.preventDefault()));
+
+  document.querySelectorAll('input[name="dtSrc"]').forEach(r => r.addEventListener('change', build));
+  custom.addEventListener('input', () => {
+    document.querySelector('input[name="dtSrc"][value="custom"]').checked = true; build();
+  });
+  sep.addEventListener('change', build);
+  rep.addEventListener('change', build);
+
+  $('dtCopyAll').addEventListener('click', () => {
+    if(!results.length) return;
+    const b=$('dtCopyAll');
+    navigator.clipboard.writeText(results.map(r=>r.name).join('\n')).then(() => {
+      b.textContent='Copié !'; setTimeout(()=>b.textContent='Copier tout',1200);
+    });
+  });
+  $('dtToBatch').addEventListener('click', () => {
+    if(!results.length) return;
+    results.forEach(r => rows.push({ id: crypto.randomUUID(), name: r.name, steps: {} }));
+    saveRows(); renderRows();
+    document.querySelector('.tab[data-tab="batch"]').click();
+  });
+  $('dtReset').addEventListener('click', () => { files=[]; build(); });
+
+  build();
 })();
 </script>
 </body>
