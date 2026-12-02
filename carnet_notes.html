@@ -2816,19 +2816,6 @@ input[type=file]{display:none;}
 .add-sep-btn:hover{border-color:var(--accent);color:var(--accent);border-style:solid;}
 .empty-tabs{padding:24px 16px;text-align:center;font-family:'IBM Plex Mono',monospace;font-size:0.75rem;color:var(--ink-soft);}
 
-/* FILTRE PAR TAG DE CONTENU (#hashtags trouvés dans les notes) */
-.content-tags-bar{
-  display:flex;flex-wrap:wrap;gap:5px;padding:10px 12px;
-  border-bottom:1.5px solid var(--line);flex-shrink:0;
-}
-.content-tag-chip{
-  font-family:'IBM Plex Mono',monospace;font-size:0.66rem;font-weight:600;
-  padding:3px 9px;border-radius:999px;border:1.5px solid var(--line);
-  background:#fff;color:var(--ink-soft);cursor:pointer;transition:all .15s;
-}
-.content-tag-chip:hover{border-color:var(--accent);color:var(--accent);}
-.content-tag-chip.active{background:var(--accent);border-color:var(--accent);color:#fff;}
-
 /* RECHERCHE / REMPLACEMENT DANS LE TEXTE */
 .find-bar{
   display:flex;align-items:center;gap:6px;padding:8px 16px;flex-wrap:wrap;
@@ -2949,6 +2936,7 @@ mark{background:#f3d98a;color:var(--ink);border-radius:2px;}
 .text-col[data-mode="accordion"] button[id$="AccordionBtn"]:hover{color:#fff;opacity:0.9;}
 /* En lecture : on cache tout ce qui n'a de sens qu'en édition (le surlignage reste, il marche sur l'aperçu) */
 .text-col:not([data-mode="edit"]) .edit-only{display:none !important;}
+.text-col[data-mode="edit"] .fold-btn{display:none !important;}
 .text-col:not([data-mode="edit"]) .find-bar{display:none !important;}
 .text-col:not([data-mode="edit"]) .md-toolbar > :not(.hl-group){display:none;}
 .text-col:not([data-mode="edit"]) .md-toolbar{background:transparent;border-bottom:none;padding:4px 16px;justify-content:flex-end;}
@@ -3486,7 +3474,6 @@ h1 .spine{width:7px;height:16px;}
 .tabs-list{padding:4px 0;}
 .add-tab-wrap{padding:6px 10px 8px;}
 .add-tab-btn{padding:6px;}
-.content-tags-bar{padding:6px 10px;}
 
 @media(max-width:820px){
   header{padding:6px 10px;gap:5px 8px;}
@@ -3879,7 +3866,6 @@ textarea.note-area,.hit-overlay,.hl-overlay{
 
 <div class="layout">
   <div class="tabs-col">
-    <div class="content-tags-bar" id="contentTagsBar" style="display:none;"></div>
     <div class="tabs-list" id="tabsList"></div>
     <div class="add-tab-wrap">
       <div class="add-tab-row">
@@ -3897,6 +3883,7 @@ textarea.note-area,.hit-overlay,.hl-overlay{
       <span class="col-label"><span class="active-dot" id="rawDot"></span><span id="rawLabel">Marge</span><span class="mode-badge" id="rawModeBadge"></span></span>
       <div class="col-tools">
         <button type="button" id="rawPreviewBtn" class="mode-switch" role="switch" aria-checked="false" onclick="togglePreview('raw')" title="Basculer entre édition et lecture"><span class="ms-ico">✎</span><span class="ms-track"><span class="ms-knob"></span></span><span class="ms-ico">👁</span></button>
+        <button type="button" id="rawFoldBtn" class="fold-btn" onclick="toggleSectionsFold('raw')" title="Plier / déplier toutes les sections de ce texte">⇕ Plier</button>
         <button id="mtagsPinBtn" onclick="toggleMtagsPin()" title="Afficher/masquer la colonne des tags de marge">☰ Tags</button>
       </div>
     </div>
@@ -3939,6 +3926,7 @@ textarea.note-area,.hit-overlay,.hl-overlay{
           <option value="courier">Courier New</option>
         </select>
         <button type="button" id="iaPreviewBtn" class="mode-switch" role="switch" aria-checked="false" onclick="togglePreview('ia')" title="Basculer entre édition et lecture"><span class="ms-ico">✎</span><span class="ms-track"><span class="ms-knob"></span></span><span class="ms-ico">👁</span></button>
+        <button type="button" id="iaFoldBtn" class="fold-btn" onclick="toggleSectionsFold('ia')" title="Plier / déplier toutes les sections de ce texte">⇕ Plier</button>
         <button id="iaAccordionBtn" onclick="toggleAccordion('ia')" title="Regrouper le texte en accordéon, une section par horodatage">📑 Accordéon</button>
         <button id="tlBtn" onclick="toggleTimeline()" title="Afficher/masquer la frise chronologique des horodatages (Alt+T)">🧭 Chronologie</button>
         <button class="edit-only" onclick="insertTimestamp('ia')" title="Insérer la date et l'heure actuelles dans le texte">🕒 Horodatage</button>
@@ -4805,46 +4793,6 @@ function togglePin(id){
 
 // ── FILTRE PAR TAG DE CONTENU (#hashtags détectés dans les notes) ──────────
 let contentTagFilter = null;
-const CONTENT_TAG_RE = /#[a-zA-Z0-9À-ÿ_-]+/g;
-
-function extractContentTags(){
-  const set = new Set();
-  state.order.forEach(id=>{
-    const t = state.tabs[id];
-    if(!t) return;
-    const hay = (t.raw||'') + ' ' + (t.ia||'');
-    const found = hay.match(CONTENT_TAG_RE);
-    if(found) found.forEach(tag=> set.add(tag));
-  });
-  return [...set].sort((a,b)=> a.localeCompare(b, 'fr'));
-}
-
-function renderContentTagsBar(){
-  const bar = document.getElementById('contentTagsBar');
-  if(!bar) return;
-  const tags = extractContentTags();
-  if(!tags.length){
-    bar.style.display = 'none';
-    bar.innerHTML = '';
-    if(contentTagFilter) contentTagFilter = null;
-    return;
-  }
-  bar.style.display = 'flex';
-  bar.innerHTML = '';
-  tags.forEach(tag=>{
-    const chip = document.createElement('button');
-    chip.className = 'content-tag-chip' + (contentTagFilter===tag ? ' active' : '');
-    chip.textContent = tag;
-    chip.title = 'Filtrer les onglets contenant ' + tag;
-    chip.onclick = ()=> toggleContentTagFilter(tag);
-    bar.appendChild(chip);
-  });
-}
-
-function toggleContentTagFilter(tag){
-  contentTagFilter = (contentTagFilter === tag) ? null : tag;
-  renderTabs();
-}
 
 function getSearchVisibility(q){
   const matches = new Set();
@@ -4896,7 +4844,6 @@ let draggedTabId = null;
 function renderTabs(){
   const list = document.getElementById('tabsList');
   const q = document.getElementById('searchInput').value.trim().toLowerCase();
-  renderContentTagsBar();
   list.innerHTML = '';
   if(state.order.length === 0){
     list.innerHTML = '<div class="empty-tabs">Aucun onglet.<br>Crée-en un pour commencer.</div>';
@@ -5262,7 +5209,6 @@ function onEdit(which){
   if(which==='raw') t.raw = document.getElementById('rawArea').value;
   else t.ia = document.getElementById('iaArea').value;
   updateCounts();
-  renderContentTagsBar();
   updateHitOverlay(which);
   updateHlOverlay(which);
   tlRefreshSoon(which);
@@ -6559,7 +6505,38 @@ function renderViewState(which){
   if(previewBtn) previewBtn.setAttribute('aria-checked', mode === 'preview' ? 'true' : 'false');
   if(accordionBtn) accordionBtn.textContent = mode === 'accordion' ? '✎ Éditer' : '📑 Accordéon';
   tlRefresh(which);
+  updateFoldBtn(which);
 }
+
+// ── PLIER / DÉPLIER toutes les sections (balises #nom: description, ou accordéon horodaté) ──
+function foldItems(which){
+  const mode = which==='raw' ? rawViewMode : iaViewMode;
+  const id = which + (mode === 'accordion' ? 'AccordionView' : 'Preview');
+  const c = document.getElementById(id);
+  return c ? [...c.querySelectorAll('details.tag-accordion-item, details.accordion-item')] : [];
+}
+function updateFoldBtn(which){
+  const b = document.getElementById(which + 'FoldBtn');
+  if(!b) return;
+  const items = foldItems(which);
+  const anyOpen = items.some(d => d.open);
+  b.textContent = anyOpen ? '⇕ Plier' : '⇕ Déplier';
+  b.disabled = items.length === 0;
+  b.style.opacity = items.length ? '' : '0.45';
+}
+function toggleSectionsFold(which){
+  const items = foldItems(which);
+  if(!items.length) return;
+  const open = !items.some(d => d.open);
+  items.forEach(d => { d.open = open; });
+  updateFoldBtn(which);
+}
+['raw','ia'].forEach(w=>{
+  ['Preview','AccordionView'].forEach(suf=>{
+    const el = document.getElementById(w + suf);
+    if(el) el.addEventListener('toggle', ()=> updateFoldBtn(w), true);
+  });
+});
 
 function togglePreview(which){
   const cur = which==='raw' ? rawViewMode : iaViewMode;
