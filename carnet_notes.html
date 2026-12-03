@@ -3683,6 +3683,7 @@ textarea.note-area,.hit-overlay,.hl-overlay{
       <button class="btn" onclick="document.getElementById('importInput').click()">⬆ Importer JSON</button>
       <input type="file" id="importInput" accept=".json" onchange="importJSON(event)">
       <button class="btn primary" onclick="exportJSON()">⬇ Exporter JSON</button>
+      <button class="btn" onclick="toggleAiExportPanel()" title="Exporter les onglets en fichiers texte (.txt) prêts à être donnés à une IA, découpés si besoin">🤖 Export IA</button>
     </div>
   </div>
   <div class="sc-bar" id="scBar"></div>
@@ -3751,6 +3752,32 @@ textarea.note-area,.hit-overlay,.hl-overlay{
     </ul>
     <p class="help-panel-note">Glisse-dépose un onglet dans la liste pour le réordonner ou le rattacher à un autre.</p>
     <button class="btn primary" onclick="toggleHelp()">Fermer</button>
+  </div>
+</div>
+
+<div class="help-panel" id="aiExportPanel" style="display:none;">
+  <div class="help-panel-inner">
+    <h2>🤖 Export pour une IA</h2>
+    <p class="help-panel-note" style="margin-bottom:12px;">Génère des fichiers <strong>.txt</strong> avec le Texte et la Marge de chaque onglet (nom, description, résumé, parent). Les images sont remplacées par <code>[image]</code>. Si le contenu dépasse la taille choisie, il est découpé en plusieurs fichiers, en coupant entre les onglets (ou entre deux lignes si un onglet est trop gros).</p>
+    <label class="backup-setting-row" style="display:block;margin-bottom:10px;">Quoi exporter<br>
+      <select id="aiExportScope" style="width:100%;margin-top:4px;padding:6px;">
+        <option value="all">Tous les onglets</option>
+        <option value="active">Onglet actif seulement</option>
+      </select>
+    </label>
+    <label class="backup-setting-row" style="display:block;margin-bottom:12px;">Taille max par fichier<br>
+      <select id="aiExportSize" style="width:100%;margin-top:4px;padding:6px;">
+        <option value="60000">≈ 60 000 caractères (~15k tokens)</option>
+        <option value="120000" selected>≈ 120 000 caractères (~30k tokens)</option>
+        <option value="300000">≈ 300 000 caractères (~75k tokens)</option>
+        <option value="0">Un seul fichier</option>
+      </select>
+    </label>
+    <p class="help-panel-note" id="aiExportInfo" style="margin-bottom:12px;"></p>
+    <div style="display:flex;gap:8px;">
+      <button class="btn primary" onclick="runAiExport()">⬇ Exporter</button>
+      <button class="btn" onclick="toggleAiExportPanel()">Fermer</button>
+    </div>
   </div>
 </div>
 
@@ -5594,6 +5621,120 @@ async function exportTabAsMarkdown(which){
   a.href = URL.createObjectURL(blob);
   a.download = filename;
   a.click();
+}
+
+// ── EXPORT TEXTE POUR IA (découpé en plusieurs fichiers si besoin) ───────────
+function toggleAiExportPanel(){
+  const p = document.getElementById('aiExportPanel');
+  const show = p.style.display !== 'flex';
+  p.style.display = show ? 'flex' : 'none';
+  if(show) document.getElementById('aiExportInfo').textContent = '';
+}
+document.getElementById('aiExportPanel').addEventListener('click', e=>{
+  if(e.target.id === 'aiExportPanel') toggleAiExportPanel();
+});
+
+function aiStripImages(text){
+  return (text || '')
+    .replace(/!\[([^\]]*)\]\((?:carnet-img:[^)]+|data:[^)]+)\)/g, (m, alt)=> alt ? '[image: ' + alt + ']' : '[image]')
+    .replace(/\r\n/g, '\n');
+}
+function aiFmtDate(ts){
+  return ts ? new Date(ts).toISOString().slice(0,16).replace('T',' ') : '';
+}
+function aiTabBlocks(id){
+  const t = state.tabs[id];
+  if(!t || t.type === 'separator') return [];
+  const name = (t.name || 'Sans titre').trim();
+  const head = [];
+  head.push('ONGLET : ' + name);
+  const parent = t.parentId && state.tabs[t.parentId] ? state.tabs[t.parentId].name : '';
+  if(parent) head.push('Sous-onglet de : ' + parent);
+  if(t.description && t.description.trim()) head.push('Description : ' + t.description.trim());
+  if(t.resume && String(t.resume).trim()) head.push('Résumé : ' + String(t.resume).trim());
+  if(Array.isArray(t.paths) && t.paths.length){
+    head.push('Dossiers : ' + t.paths.map(x => typeof x === 'string' ? x : (x.path || x.label || '')).filter(Boolean).join(' | '));
+  }
+  const dates = [];
+  if(t.createdAt) dates.push('créé ' + aiFmtDate(t.createdAt));
+  if(t.modifiedAt) dates.push('modifié ' + aiFmtDate(t.modifiedAt));
+  if(dates.length) head.push('Dates : ' + dates.join(', '));
+  const texte = aiStripImages(t.ia).trim();
+  const marge = aiStripImages(t.raw).trim();
+  let body = '';
+  if(texte) body += '--- TEXTE ---\n' + texte + '\n\n';
+  if(marge) body += '--- MARGE ---\n' + marge + '\n\n';
+  if(!body) body = '(onglet vide)\n\n';
+  return { name, head: head.join('\n'), body };
+}
+
+function runAiExport(){
+  const scope = document.getElementById('aiExportScope').value;
+  const limit = parseInt(document.getElementById('aiExportSize').value, 10) || 0;
+  const ids = scope === 'active' ? (activeId ? [activeId] : []) : state.order.slice();
+  const blocks = []; // { name, text }
+  const SEP = '='.repeat(60) + '\n';
+  const room = limit ? Math.max(limit - 2000, 5000) : 0;
+  for(const id of ids){
+    const b = aiTabBlocks(id);
+    if(!b || !b.name) continue;
+    const full = SEP + b.head + '\n' + SEP + '\n' + b.body;
+    if(!limit || full.length <= room){ blocks.push({ name:b.name, text:full }); continue; }
+    // onglet trop gros : on coupe entre deux lignes
+    const lines = b.body.split('\n');
+    let cur = '', k = 1;
+    const flush = ()=>{
+      const h = SEP + 'ONGLET : ' + b.name + (k > 1 ? ' (suite ' + k + ')' : ' (début)') + '\n' + SEP + '\n';
+      blocks.push({ name:b.name + (k > 1 ? ' (suite ' + k + ')' : ' (début)'), text: h + cur + '\n' });
+      cur = ''; k++;
+    };
+    const headTxt = k === 1 ? b.head + '\n\n' : '';
+    cur = headTxt;
+    for(const line of lines){
+      if(cur.length + line.length + 1 > room && cur.trim()) flush();
+      cur += line + '\n';
+    }
+    if(cur.trim()) flush();
+  }
+  if(!blocks.length){ alert('Rien à exporter.'); return; }
+
+  // regroupement en fichiers
+  const files = [];
+  let cur = [], size = 0;
+  for(const b of blocks){
+    if(limit && cur.length && size + b.text.length > room){ files.push(cur); cur = []; size = 0; }
+    cur.push(b); size += b.text.length;
+  }
+  if(cur.length) files.push(cur);
+
+  const n = files.length;
+  const stamp = new Date().toISOString().slice(0,16).replace(':','h').replace('T','_');
+  const pad = String(n).length;
+  const contents = files.map((group, i)=>{
+    let h = 'CARNET DE NOTES — export texte pour IA\n';
+    h += 'Date : ' + stamp.replace('_',' ').replace('h',':') + ' | Partie ' + (i+1) + '/' + n + '\n';
+    h += 'Chaque onglet a une colonne TEXTE et une colonne MARGE (notes en marge). Les images sont remplacées par [image].\n';
+    if(n > 1) h += 'Le carnet est découpé en ' + n + ' parties : les onglets de cette partie sont listés ci-dessous.\n';
+    h += 'Onglets de cette partie : ' + group.map(g => g.name).join(' ; ') + '\n\n';
+    return h + group.map(g => g.text).join('');
+  });
+
+  const total = contents.reduce((a, c) => a + c.length, 0);
+  document.getElementById('aiExportInfo').textContent =
+    n + ' fichier' + (n > 1 ? 's' : '') + ' · ' + total.toLocaleString('fr-FR') + ' caractères au total' +
+    (n > 1 ? ' (si le navigateur demande d\'autoriser plusieurs téléchargements, accepte)' : '');
+
+  contents.forEach((txt, i)=>{
+    setTimeout(()=>{
+      const blob = new Blob([txt], {type:'text/plain;charset=utf-8'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'carnet_' + stamp + (n > 1 ? '_partie' + String(i+1).padStart(pad,'0') + 'sur' + n : '') + '.txt';
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    }, i * 400);
+  });
 }
 
 function importJSON(e){
