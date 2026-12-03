@@ -3773,6 +3773,15 @@ textarea.note-area,.hit-overlay,.hl-overlay{
         <option value="0">Un seul fichier</option>
       </select>
     </label>
+    <label class="backup-setting-row" style="display:block;margin-bottom:6px;">Noms à anonymiser (un par ligne)<br>
+      <textarea id="aiAnonNames" rows="5" spellcheck="false" placeholder="Jean Dupont&#10;Marie Martin | Marie | Mme Martin =&gt; La cliente&#10;Aventech" style="width:100%;margin-top:4px;padding:6px;font:inherit;font-size:0.85rem;resize:vertical;"></textarea>
+    </label>
+    <p class="help-panel-note" style="margin-bottom:8px;">Un nom seul → « Personne 1, 2… » et ses mots sont aussi remplacés (« Jean Dupont » couvre « Jean » et « Dupont »). Plusieurs variantes séparées par <code>|</code> = même personne, sans ajout automatique. <code>=&gt; Alias</code> pour choisir le remplaçant. Insensible à la casse.</p>
+    <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+      <button type="button" class="btn" onclick="aiSuggestNames()" title="Repère les mots à majuscule au milieu des phrases (prénoms, noms, sociétés) et les ajoute à la liste : à toi de supprimer les faux positifs">🔍 Suggérer des noms</button>
+    </div>
+    <label class="backup-setting-row" style="display:block;margin-bottom:4px;"><input type="checkbox" id="aiAnonContacts"> Masquer aussi e-mails et numéros de téléphone</label>
+    <label class="backup-setting-row" style="display:block;margin-bottom:12px;"><input type="checkbox" id="aiAnonMap" checked> Télécharger la table de correspondance (à garder pour toi, <strong>pas pour l'IA</strong>)</label>
     <p class="help-panel-note" id="aiExportInfo" style="margin-bottom:12px;"></p>
     <div style="display:flex;gap:8px;">
       <button class="btn primary" onclick="runAiExport()">⬇ Exporter</button>
@@ -5668,6 +5677,84 @@ function aiTabBlocks(id){
   return { name, head: head.join('\n'), body };
 }
 
+const AI_ANON_KEY = 'carnet_ai_anon_names';
+(function(){
+  const ta = document.getElementById('aiAnonNames');
+  try{ ta.value = localStorage.getItem(AI_ANON_KEY) || ''; }catch(e){}
+  ta.addEventListener('input', ()=>{ try{ localStorage.setItem(AI_ANON_KEY, ta.value); }catch(e){} });
+})();
+
+function aiBuildAnonymizer(){
+  const raw = document.getElementById('aiAnonNames').value;
+  try{ localStorage.setItem(AI_ANON_KEY, raw); }catch(e){}
+  const hideContacts = document.getElementById('aiAnonContacts').checked;
+  const SKIP = new Set(['de','du','des','van','von','der','den','le','la','les','and','et','el','al','bin','ben','mme','mlle','mr']);
+  const map = new Map();      // variante (minuscule) → alias
+  const mapping = [];         // lignes de la table de correspondance
+  let n = 0;
+  raw.split('\n').forEach(line=>{
+    line = line.trim(); if(!line) return;
+    let alias = null;
+    const ai = line.indexOf('=>');
+    if(ai !== -1){ alias = line.slice(ai + 2).trim(); line = line.slice(0, ai).trim(); }
+    let variants = line.split('|').map(v => v.trim()).filter(Boolean);
+    if(!variants.length) return;
+    if(line.indexOf('|') === -1){
+      variants = variants.concat(variants[0].split(/\s+/).filter(w => w.length >= 3 && !SKIP.has(w.toLowerCase())));
+    }
+    if(!alias) alias = 'Personne ' + (++n);
+    mapping.push(alias + '  =  ' + variants[0] + (variants.length > 1 ? '   (variantes : ' + variants.slice(1).join(', ') + ')' : ''));
+    variants.forEach(v=>{
+      const k = v.toLowerCase().replace(/\s+/g, ' ');
+      if(!map.has(k)) map.set(k, alias);
+    });
+  });
+  let re = null;
+  if(map.size){
+    const alts = [...map.keys()].sort((x, y) => y.length - x.length)
+      .map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
+    re = new RegExp('(?<![\\p{L}\\p{N}_])(?:' + alts.join('|') + ')(?![\\p{L}\\p{N}_])', 'giu');
+  }
+  const apply = text=>{
+    if(hideContacts){
+      text = text.replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
+                 .replace(/(?:\+33|0033|0)[\s.]?[1-9](?:[\s.-]?\d{2}){4}/g, '[tel]');
+    }
+    if(re) text = text.replace(re, m => map.get(m.toLowerCase().replace(/\s+/g, ' ')) || m);
+    return text;
+  };
+  return { apply, mapping, active: !!re || hideContacts };
+}
+
+function aiSuggestNames(){
+  const MOIS = new Set(['janvier','février','fevrier','mars','avril','mai','juin','juillet','août','aout','septembre','octobre','novembre','décembre','decembre','lundi','mardi','mercredi','jeudi','vendredi','samedi','dimanche']);
+  const lower = new Set(), counts = new Map();
+  for(const id of state.order){
+    const t = state.tabs[id];
+    if(!t || t.type === 'separator') continue;
+    const clean = (aiStripImages(t.ia) + '\n' + aiStripImages(t.raw) + '\n' + (t.name || ''))
+      .replace(/```[\s\S]*?```/g, ' ').replace(/https?:\/\/\S+/g, ' ').replace(/[#*_>`=\[\](){}]/g, ' ');
+    for(const m of clean.matchAll(/\p{Ll}[\p{L}'’-]{2,}/gu)) lower.add(m[0].toLowerCase());
+    for(const m of clean.matchAll(/(?<=[\p{Ll},;:] )\p{Lu}[\p{Ll}'’-]{2,}(?: \p{Lu}[\p{Ll}'’-]{2,})?/gu)){
+      counts.set(m[0], (counts.get(m[0]) || 0) + 1);
+    }
+  }
+  const ta = document.getElementById('aiAnonNames');
+  const existing = new Set(ta.value.toLowerCase().split(/[\n|]|=>/).map(x => x.trim()).filter(Boolean));
+  const cands = [...counts.entries()]
+    .filter(([w]) => {
+      const lw = w.toLowerCase();
+      if(existing.has(lw) || MOIS.has(lw)) return false;
+      return w.indexOf(' ') !== -1 || !lower.has(lw);
+    })
+    .sort((x, y) => y[1] - x[1]).slice(0, 80).map(([w]) => w);
+  const info = document.getElementById('aiExportInfo');
+  if(!cands.length){ info.textContent = 'Aucun nom suggéré.'; return; }
+  ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + cands.join('\n');
+  try{ localStorage.setItem(AI_ANON_KEY, ta.value); }catch(e){}
+  info.textContent = cands.length + ' suggestions ajoutées : supprime les lignes qui ne sont pas des noms de personnes.';
+}
+
 function runAiExport(){
   const scope = document.getElementById('aiExportScope').value;
   const limit = parseInt(document.getElementById('aiExportSize').value, 10) || 0;
@@ -5707,6 +5794,7 @@ function runAiExport(){
   }
   if(cur.length) files.push(cur);
 
+  const anon = aiBuildAnonymizer();
   const n = files.length;
   const stamp = new Date().toISOString().slice(0,16).replace(':','h').replace('T','_');
   const pad = String(n).length;
@@ -5716,7 +5804,7 @@ function runAiExport(){
     h += 'Chaque onglet a une colonne TEXTE et une colonne MARGE (notes en marge). Les images sont remplacées par [image].\n';
     if(n > 1) h += 'Le carnet est découpé en ' + n + ' parties : les onglets de cette partie sont listés ci-dessous.\n';
     h += 'Onglets de cette partie : ' + group.map(g => g.name).join(' ; ') + '\n\n';
-    return h + group.map(g => g.text).join('');
+    return anon.apply(h + group.map(g => g.text).join(''));
   });
 
   const total = contents.reduce((a, c) => a + c.length, 0);
@@ -5724,17 +5812,24 @@ function runAiExport(){
     n + ' fichier' + (n > 1 ? 's' : '') + ' · ' + total.toLocaleString('fr-FR') + ' caractères au total' +
     (n > 1 ? ' (si le navigateur demande d\'autoriser plusieurs téléchargements, accepte)' : '');
 
-  contents.forEach((txt, i)=>{
+  const dl = (txt, name, delay)=>{
     setTimeout(()=>{
       const blob = new Blob([txt], {type:'text/plain;charset=utf-8'});
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = 'carnet_' + stamp + (n > 1 ? '_partie' + String(i+1).padStart(pad,'0') + 'sur' + n : '') + '.txt';
+      a.download = name;
       document.body.appendChild(a);
       a.click();
       setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    }, i * 400);
+    }, delay);
+  };
+  contents.forEach((txt, i)=>{
+    dl(txt, 'carnet_' + stamp + (n > 1 ? '_partie' + String(i+1).padStart(pad,'0') + 'sur' + n : '') + '.txt', i * 400);
   });
+  if(anon.mapping.length && document.getElementById('aiAnonMap').checked){
+    dl('TABLE DE CORRESPONDANCE — à garder pour toi, NE PAS donner à l\'IA\n\n' + anon.mapping.join('\n') + '\n',
+       'carnet_' + stamp + '_correspondances_NE_PAS_DONNER_A_IA.txt', n * 400);
+  }
 }
 
 function importJSON(e){
