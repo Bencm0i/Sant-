@@ -5637,7 +5637,12 @@ function toggleAiExportPanel(){
   const p = document.getElementById('aiExportPanel');
   const show = p.style.display !== 'flex';
   p.style.display = show ? 'flex' : 'none';
-  if(show) document.getElementById('aiExportInfo').textContent = '';
+  if(show){
+    document.getElementById('aiExportInfo').textContent = '';
+    let v = state.aiAnonNames;
+    if(typeof v !== 'string'){ try{ v = localStorage.getItem(AI_ANON_KEY) || ''; }catch(e){ v = ''; } }
+    document.getElementById('aiAnonNames').value = v;
+  }
 }
 document.getElementById('aiExportPanel').addEventListener('click', e=>{
   if(e.target.id === 'aiExportPanel') toggleAiExportPanel();
@@ -5678,15 +5683,18 @@ function aiTabBlocks(id){
 }
 
 const AI_ANON_KEY = 'carnet_ai_anon_names';
-(function(){
-  const ta = document.getElementById('aiAnonNames');
-  try{ ta.value = localStorage.getItem(AI_ANON_KEY) || ''; }catch(e){}
-  ta.addEventListener('input', ()=>{ try{ localStorage.setItem(AI_ANON_KEY, ta.value); }catch(e){} });
-})();
+// La liste vit dans le carnet (state.aiAnonNames) : elle suit l'export JSON, le fichier lié et l'import.
+function aiSaveAnon(){
+  const v = document.getElementById('aiAnonNames').value;
+  if(state.aiAnonNames === v) return;
+  state.aiAnonNames = v;
+  persist();
+}
+document.getElementById('aiAnonNames').addEventListener('input', aiSaveAnon);
 
 function aiBuildAnonymizer(){
   const raw = document.getElementById('aiAnonNames').value;
-  try{ localStorage.setItem(AI_ANON_KEY, raw); }catch(e){}
+  aiSaveAnon();
   const hideContacts = document.getElementById('aiAnonContacts').checked;
   const SKIP = new Set(['de','du','des','van','von','der','den','le','la','les','and','et','el','al','bin','ben','mme','mlle','mr']);
   const map = new Map();      // variante (minuscule) → alias
@@ -5751,7 +5759,7 @@ function aiSuggestNames(){
   const info = document.getElementById('aiExportInfo');
   if(!cands.length){ info.textContent = 'Aucun nom suggéré.'; return; }
   ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + cands.join('\n');
-  try{ localStorage.setItem(AI_ANON_KEY, ta.value); }catch(e){}
+  aiSaveAnon();
   info.textContent = cands.length + ' suggestions ajoutées : supprime les lignes qui ne sont pas des noms de personnes.';
 }
 
