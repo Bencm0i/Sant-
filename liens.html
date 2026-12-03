@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#c9dae8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1a26" media="(prefers-color-scheme: dark)">
 <title>Liens</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -19,6 +22,28 @@
     --accent-dim:#a8c4d8;
     --danger:#a3453f;
     --radius:10px;
+    --header-bg:rgba(201,218,232,0.92);
+    --grid:rgba(47,102,144,0.09);
+    --on-accent:#f6f8fa;
+    color-scheme:light;
+  }
+  /* sombre : suit le réglage du système */
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0f1a26;
+      --panel:#172536;
+      --panel2:#1f3146;
+      --line:#324a63;
+      --text:#d8e4ef;
+      --muted:#8fa6bc;
+      --accent:#6fb0dd;
+      --accent-dim:#27445f;
+      --danger:#e0807a;
+      --header-bg:rgba(15,26,38,0.92);
+      --grid:rgba(111,176,221,0.07);
+      --on-accent:#0f1a26;
+      color-scheme:dark;
+    }
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
   body{margin:0;padding:0;}
@@ -31,13 +56,13 @@
   /* fine grille "papier millimétré", signature du thème */
   body{
     background-image:
-      linear-gradient(rgba(47,102,144,0.09) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(47,102,144,0.09) 1px, transparent 1px);
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
     background-size: 22px 22px;
   }
   header{
     position:sticky;top:0;z-index:10;
-    background:rgba(201,218,232,0.92);
+    background:var(--header-bg);
     backdrop-filter:blur(6px);
     border-bottom:1px solid var(--line);
     padding:10px 12px 10px;
@@ -73,7 +98,7 @@
     cursor:pointer;white-space:nowrap;user-select:none;
   }
   .pill.active{
-    background:var(--accent);border-color:var(--accent);color:#f6f8fa;
+    background:var(--accent);border-color:var(--accent);color:var(--on-accent);
   }
 
   main{padding:12px;max-width:640px;margin:0 auto;padding-bottom:60px;}
@@ -146,6 +171,21 @@
     font-size:16px;line-height:1;padding:4px 6px;cursor:pointer;
   }
   .del-btn:hover{color:var(--danger);}
+  .side-btns{display:flex;flex-direction:column;align-items:center;gap:2px;flex:none;}
+  .pin-btn{
+    flex:none;background:none;border:none;color:var(--muted);cursor:pointer;
+    padding:4px 6px;line-height:0;
+  }
+  .pin-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;}
+  .pin-btn.on{color:var(--accent);}
+  .pin-btn.on svg{fill:currentColor;}
+  #pinned:empty{display:none;}
+  .pin-row{display:flex;gap:10px;align-items:center;padding:6px 8px;}
+  .pin-row .favicon{margin-top:0;}
+  .pin-name{
+    flex:1;min-width:0;font-weight:600;font-size:14.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
   .add-link-btn, .add-cat-btn, .add-todo-btn{
     width:100%;padding:9px;background:none;border:1px dashed var(--line);
     color:var(--muted);border-radius:8px;font-size:12.5px;
@@ -206,6 +246,7 @@
 </header>
 
 <main>
+  <section id="pinned"></section>
   <section id="categories"></section>
   <button class="add-cat-btn" id="addCat">+ nouvelle catégorie</button>
 
@@ -295,6 +336,45 @@ const pillBarEl = document.getElementById('pillBar');
 
 let activeFilters = new Set();
 
+const pinnedEl = document.getElementById('pinned');
+const PIN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>';
+
+function pinButton(link){
+  const b = document.createElement('button');
+  b.className = 'pin-btn' + (link.pinned ? ' on' : '');
+  b.title = link.pinned ? 'Désépingler' : 'Épingler';
+  b.setAttribute('aria-label', b.title);
+  b.innerHTML = PIN_ICON;
+  b.addEventListener('click', ()=>{ link.pinned = !link.pinned; save(); render(); });
+  return b;
+}
+
+function renderPinned(){
+  pinnedEl.innerHTML = '';
+  const q = searchEl.value.trim().toLowerCase();
+  const list = state.categories
+    .filter(c => activeFilters.size === 0 || activeFilters.has(c.id))
+    .flatMap(c => c.links)
+    .filter(l => l.pinned && (!q || (l.name+' '+l.desc+' '+l.url).toLowerCase().includes(q)));
+  if(!list.length) return;
+
+  const box = document.createElement('div');
+  box.className = 'cat';
+  box.innerHTML = '<div class="cat-head" style="cursor:default"><span>Épinglés</span><span class="cat-badge">'+list.length+'</span></div><div class="links"></div>';
+  list.forEach(link=>{
+    const row = document.createElement('div');
+    row.className = 'pin-row';
+    row.innerHTML = `
+      <img class="favicon" src="${faviconUrl(link.url)}" onerror="this.style.visibility='hidden'">
+      <span class="pin-name">${escapeHtml(link.name || domainOf(link.url) || 'Sans nom')}</span>
+      <a class="link-open" href="${escapeAttr(normalizeUrl(link.url))}" target="_blank" rel="noopener">OUVRIR</a>
+    `;
+    row.appendChild(pinButton(link));
+    box.querySelector('.links').appendChild(row);
+  });
+  pinnedEl.appendChild(box);
+}
+
 function renderPills(){
   pillBarEl.innerHTML = '';
   const allPill = document.createElement('button');
@@ -319,6 +399,7 @@ function renderPills(){
 }
 
 function render(){
+  renderPinned();
   const q = searchEl.value.trim().toLowerCase();
   categoriesEl.innerHTML = '';
   let total = 0, shown = 0;
@@ -381,7 +462,9 @@ function render(){
           <textarea class="link-desc" rows="1" placeholder="Petite description…">${escapeHtml(link.desc)}</textarea>
         </div>
         <a class="link-open" href="${normalizeUrl(link.url)}" target="_blank" rel="noopener">OUVRIR</a>
-        <button class="del-btn" data-action="del-link" title="Supprimer">✕</button>
+        <div class="side-btns">
+          <button class="del-btn" data-action="del-link" title="Supprimer">✕</button>
+        </div>
       `;
       const nameInput = item.querySelector('.link-name');
       const urlInput = item.querySelector('.link-url');
@@ -389,14 +472,15 @@ function render(){
       const openA = item.querySelector('.link-open');
       const favImg = item.querySelector('.favicon');
 
-      autoGrow(descInput);
+      item.querySelector('.side-btns').prepend(pinButton(link));
 
-      nameInput.addEventListener('change', ()=>{ link.name = nameInput.value; save(); });
+      nameInput.addEventListener('change', ()=>{ link.name = nameInput.value; save(); renderPinned(); });
       urlInput.addEventListener('change', ()=>{
         link.url = urlInput.value; save();
         openA.href = normalizeUrl(link.url);
         favImg.src = faviconUrl(link.url);
         favImg.style.visibility = 'visible';
+        renderPinned();
       });
       descInput.addEventListener('input', ()=>{ link.desc = descInput.value; save(); autoGrow(descInput); });
       item.querySelector('[data-action=del-link]').addEventListener('click', ()=>{
@@ -422,6 +506,7 @@ function render(){
     catEl.appendChild(linksWrap);
     catEl.appendChild(addLinkBtn);
     categoriesEl.appendChild(catEl);
+    catEl.querySelectorAll('.link-desc').forEach(autoGrow);
   });
 
   linkCountEl.textContent = q ? `${shown}/${total} liens` : `${total} liens`;
@@ -531,7 +616,7 @@ importFileEl.addEventListener('change', ()=>{
       name: c.name || 'Sans nom',
       collapsed: !!c.collapsed,
       links: Array.isArray(c.links) ? c.links.map(l => ({
-        id: lid(), name: l.name || '', url: l.url || '', desc: l.desc || ''
+        id: lid(), name: l.name || '', url: l.url || '', desc: l.desc || '', pinned: !!l.pinned
       })) : []
     }));
     const importedTodos = Array.isArray(parsed.todos) ? parsed.todos.map(t => ({
@@ -551,8 +636,9 @@ importFileEl.addEventListener('change', ()=>{
         const existing = state.categories.find(c => c.name.trim().toLowerCase() === ic.name.trim().toLowerCase());
         if(existing){
           ic.links.forEach(il=>{
-            const dup = existing.links.some(el => normalizeUrl(el.url).toLowerCase() === normalizeUrl(il.url).toLowerCase() && il.url);
+            const dup = existing.links.find(el => il.url && normalizeUrl(el.url).toLowerCase() === normalizeUrl(il.url).toLowerCase());
             if(!dup) existing.links.push(il);
+            else if(il.pinned) dup.pinned = true;
           });
         } else {
           state.categories.push(ic);
