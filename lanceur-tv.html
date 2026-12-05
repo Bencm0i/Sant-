@@ -631,6 +631,79 @@
     a.tile, #focusGlow, .idle-inner { transition: none; }
     .live::before { animation: none; }
   }
+
+  /* ================= Version « bulles » ================= */
+  :root { --base: clamp(96px, 12.2vh, 140px); }
+  .grid { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: flex-start;
+          column-gap: clamp(18px, 2.6vw, 44px); row-gap: clamp(4px, 1vh, 12px); }
+  .grid > .row-label { flex: 0 0 100%; margin: 1vh 0 0.4vh; }
+  a.tile, .grid > a.tile, .grid > a.tile.featured, .grid > a.tile:not(.featured) {
+    --d: var(--base);
+    width: calc(var(--d) + 28px); min-width: calc(var(--base) * 1.2); height: auto; align-self: flex-start;
+    flex-direction: column; align-items: center; justify-content: flex-start;
+    background: none; border: none; box-shadow: none; backdrop-filter: none; border-radius: 0; overflow: visible;
+  }
+  body.has-wallpaper a.tile { background: none; }
+  .grid > a.tile.featured { --d: calc(var(--base) * 1.28); }
+  a.tile:hover, a.tile:focus { transform: none; border-color: transparent; box-shadow: none; }
+  .orb {
+    position: relative; isolation: isolate; overflow: hidden; flex-shrink: 0;
+    width: var(--d); height: var(--d); border-radius: 50%;
+    display: grid; place-items: center;
+    background:
+      radial-gradient(circle at 30% 22%, rgba(255,255,255,0.30), transparent 36%),
+      radial-gradient(circle at 50% 65%, color-mix(in srgb, var(--accent) 40%, transparent), color-mix(in srgb, var(--accent) 10%, transparent) 72%),
+      rgba(10,12,18,0.42);
+    border: 1px solid color-mix(in srgb, var(--accent) 55%, rgba(255,255,255,0.2));
+    box-shadow: inset 0 -14px 30px -12px color-mix(in srgb, var(--accent) 60%, transparent),
+                0 16px 30px -14px rgba(0,0,0,0.75), 0 0 34px -10px color-mix(in srgb, var(--accent) 60%, transparent);
+    backdrop-filter: blur(6px);
+    animation: bob 7s ease-in-out infinite; animation-delay: var(--delay, 0s);
+    transition: scale 0.25s cubic-bezier(.2,.8,.2,1), box-shadow 0.25s ease, width 0.4s ease, height 0.4s ease;
+  }
+  @keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+  a.tile:hover .orb, a.tile:focus .orb {
+    scale: 1.1;
+    box-shadow: 0 0 0 3px var(--accent), inset 0 -14px 30px -12px color-mix(in srgb, var(--accent) 60%, transparent),
+                0 20px 36px -14px rgba(0,0,0,0.8), 0 0 56px -4px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+  .orb .tile-icon, .orb .tile-logo { position: relative; top: auto; right: auto; width: 46%; height: 46%; z-index: 1; }
+  .orb .tile-icon { padding: 0; background: none; border: none; opacity: 0.95; filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--accent) 60%, transparent)); }
+  .orb .tile-logo { padding: 10%; border-radius: 24%; }
+  .orb .ch-num { position: absolute; top: 9%; left: 50%; translate: -50% 0; z-index: 2; }
+  .orb .live { position: absolute; bottom: 9%; left: 50%; translate: -50% 0; z-index: 2; height: 18px; padding: 0 7px; font-size: 0.56rem; white-space: nowrap; letter-spacing: 0.08em; }
+  .orb .usage-bg { padding: 0 10%; }
+  .orb .tile-art { -webkit-mask-image: none; mask-image: none; opacity: 0.55; }
+  a.tile:focus .orb .tile-art, a.tile:hover .orb .tile-art { opacity: 0.75; }
+  .tile-body { padding: 10px 0 0; align-items: center; text-align: center; justify-content: flex-start; gap: 3px; flex: 0 0 auto; width: 100%; }
+  .ch-name { white-space: normal; overflow: visible; text-wrap: balance; font-size: clamp(1rem, 1.3vw, 1.2rem); }
+  .grid > a.tile.featured .ch-name { font-size: clamp(1.15rem, 1.6vw, 1.45rem); }
+  .ch-sub { white-space: normal; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 0.8rem; }
+  .pin { top: 0; bottom: auto; right: calc((100% - var(--d)) / 2 - 6px); width: 30px; height: 30px; font-size: 1rem; }
+  a.tile.has-error { border-color: transparent; }
+  a.tile.has-error .orb { border-color: #ef3b4a; box-shadow: 0 0 0 2px #ef3b4a, 0 0 30px -6px #ef3b4a; }
+  @media (max-width: 900px) { :root { --base: 118px; } .grid > a.tile.featured { --d: calc(var(--base) * 1.2); } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+
+  /* ---------- Masquer / playlists / plein écran ---------- */
+  .is-hidden { display: none !important; }
+  .row-label[hidden] { display: none; }
+  .hide-btn {
+    position: absolute; top: 0; left: calc((100% - var(--d)) / 2 - 6px); z-index: 3;
+    width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.18);
+    color: var(--text); font-size: 0.8rem; line-height: 1; cursor: pointer;
+    opacity: 0; transition: opacity 0.2s ease;
+  }
+  a.tile:hover .hide-btn, a.tile:focus .hide-btn { opacity: 1; }
+  .hide-btn:hover { border-color: #ef3b4a; color: #ff6b77; }
+  #visList { display: grid; gap: 2px; margin: 6px 0 10px; }
+  #visList .vis-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  #visList .vis-row label.check { margin: 6px 0; flex: 1; }
+  #visList .vis-row button { padding: 4px 10px; font-size: 0.78rem; color: #ff7a85; }
+  #plMsg { min-height: 1.2em; margin-top: 8px; }
+  @media (hover: none) { .hide-btn { opacity: 0.8; } }
 </style>
 </head>
 <body>
@@ -807,6 +880,7 @@
     <span class="info-keys" id="infoKeys"></span>
   </div>
   <div class="footer-btns">
+    <button class="settings-btn" id="fsBtn" type="button">Plein écran</button>
     <button class="settings-btn" id="openSettings" type="button">Réglages</button>
   </div>
 </footer>
@@ -851,6 +925,18 @@
   <input id="haEntities" type="text" placeholder="sensor.salon_temperature, light.salon" autocomplete="off">
 
   <hr class="settings-sep">
+  <h3>Bulles</h3>
+  <p class="hint">Décochez une bulle pour la masquer. Touche Suppr sur une bulle sélectionnée : même effet.</p>
+  <div id="visList"></div>
+  <label for="plName">Ajouter une playlist YouTube : nom</label>
+  <input id="plName" type="text" placeholder="Musique du soir" autocomplete="off">
+  <label for="plUrl">Lien ou identifiant de la playlist</label>
+  <input id="plUrl" type="text" placeholder="https://www.youtube.com/playlist?list=PL…" autocomplete="off">
+  <label class="check"><input id="plAuto" type="checkbox"> Lecture automatique (lecteur plein écran)</label>
+  <div class="actions" style="margin-top:10px;justify-content:flex-start"><button type="button" id="plAdd">Ajouter la playlist</button></div>
+  <p class="hint" id="plMsg"></p>
+
+  <hr class="settings-sep">
   <h3>Fond d'écran</h3>
   <div class="wallpaper-row">
     <label class="file-btn" for="wallpaperInput">Choisir une image</label>
@@ -863,8 +949,8 @@
 
   <hr class="settings-sep">
   <h3>Mise en avant et statistiques</h3>
-  <label class="check"><input id="autoFeatured" type="checkbox" checked> Agrandir la tuile la plus utilisée de chaque rangée</label>
-  <p class="hint">Une étoile posée sur une tuile reste prioritaire dans sa rangée.</p>
+  <label class="check"><input id="autoFeatured" type="checkbox" checked> Agrandir la bulle la plus utilisée de chaque rangée</label>
+  <p class="hint">Une étoile posée sur une bulle reste prioritaire dans sa rangée.</p>
   <button type="button" id="resetStats">Réinitialiser les statistiques</button>
 
   <hr class="settings-sep">
@@ -895,8 +981,61 @@
     set(k, v) { try { if (v === '' || v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   };
 
+  // ---------- Bulles personnalisées (playlists) et bulles masquées ----------
+  function readList(key) { try { const a = JSON.parse(store.get(key, '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  const CUSTOM = readList('custom-bubbles').filter(c => c && c.id && c.list);
+  const HIDDEN = readList('hidden-tiles');
+  const PL_COLORS = ['#ff3b3b', '#ff7a3b', '#ff3b8a', '#c43bff'];
+  function playlistUrl(c) {
+    const id = encodeURIComponent(c.list);
+    return c.auto ? 'https://www.youtube.com/embed/videoseries?list=' + id + '&autoplay=1'
+                  : 'https://www.youtube.com/playlist?list=' + id;
+  }
+  (function buildCustom() {
+    let anchor = document.getElementById('jellyfinTile');
+    CUSTOM.forEach((c, i) => {
+      const a = document.createElement('a');
+      a.className = 'tile tile-custom';
+      a.dataset.usageId = 'pl-' + c.id;
+      a.dataset.desc = 'Playlist YouTube : ' + c.name;
+      a.href = playlistUrl(c);
+      a.style.setProperty('--accent', PL_COLORS[i % PL_COLORS.length]);
+      a.innerHTML = '<span class="bar"></span>'
+        + '<svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+        + '<line x1="3" y1="6" x2="15" y2="6"/><line x1="3" y1="11" x2="12" y2="11"/><line x1="3" y1="16" x2="9" y2="16"/><polygon points="15,12 21,15.5 15,19" fill="currentColor" stroke="none"/></svg>'
+        + '<span class="tile-body"><span class="tile-top"><span class="ch-num">·</span></span><span class="ch-name"></span><span class="ch-sub">Playlist YouTube</span></span>';
+      a.querySelector('.ch-name').textContent = c.name || 'Playlist';
+      anchor.insertAdjacentElement('afterend', a);
+      anchor = a;
+    });
+  })();
+
   const dialog = document.getElementById('settingsDialog');
-  const tiles = Array.from(document.querySelectorAll('a.tile'));
+  const allTiles = Array.from(document.querySelectorAll('a.tile'));
+  allTiles.forEach(t => t.classList.toggle('is-hidden', HIDDEN.includes(t.dataset.usageId)));
+  const tiles = allTiles.filter(t => !t.classList.contains('is-hidden'));
+
+  // Touches 1-9 puis 0 : suivent l'ordre des bulles visibles
+  const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'];
+  tiles.forEach((t, i) => {
+    const n = t.querySelector('.ch-num');
+    if (!n) return;
+    if (i < KEYS.length) { n.textContent = KEYS[i]; n.style.visibility = ''; } else n.style.visibility = 'hidden';
+  });
+  // Titres de rangée : masqués si la rangée est vide
+  [['.l1', t => t.classList.contains('r1')], ['.l2', t => !t.matches('.r1, .r3')], ['.l3', t => t.classList.contains('r3')]]
+    .forEach(([sel, f]) => { document.querySelector('.row-label' + sel).hidden = !tiles.some(f); });
+
+  // Bulle : l'icône, le numéro et « EN DIRECT » vont dans un disque, le nom reste dessous
+  tiles.forEach((tile, i) => {
+    const orb = document.createElement('span');
+    orb.className = 'orb';
+    orb.style.setProperty('--delay', (-i * 0.9) + 's');
+    ['.tile-icon', '.ch-num', '.live'].forEach(sel => { const el = tile.querySelector(sel); if (el) orb.appendChild(el); });
+    const bar = tile.querySelector('.bar'); if (bar) bar.remove();
+    const top = tile.querySelector('.tile-top'); if (top) top.remove();
+    tile.insertBefore(orb, tile.firstChild);
+  });
 
   // ---------- Horloge ----------
   function tick() {
@@ -968,7 +1107,7 @@
       art.className = 'tile-art';
       const imgId = item.Type === 'Episode' && item.SeriesId ? item.SeriesId : item.Id;
       art.style.backgroundImage = 'url("' + url + '/Items/' + imgId + '/Images/Backdrop?maxWidth=600&api_key=' + encodeURIComponent(key) + '")';
-      jfTile.insertBefore(art, jfTile.firstChild);
+      const orb = jfTile.querySelector('.orb'); orb.insertBefore(art, orb.firstChild);
     } catch (e) { /* serveur injoignable : on garde l'affichage simple */ }
   }
 
@@ -1083,23 +1222,22 @@
         let max = 0;
         group.forEach(t => { const n = usageTotal(t.dataset.usageId); if (n > max) { max = n; chosen = t; } });
       }
-      // 16 colonnes : rangée de 4 = 7+3+3+3, rangée de 3 = 6+4+4
-      const four = group.length === 4;
-      const big = four ? 7 : 6, small = four ? 3 : 4;
-      let col = four ? 1 : chosen ? 2 : 3;
       group.forEach(t => {
         const on = t === chosen;
         const pinned = pins[row] === t.dataset.usageId;
-        const span = !chosen ? 4 : on ? big : small;
         t.classList.toggle('featured', on);
         t.classList.toggle('pinned', pinned);
-        t.style.gridColumn = wide ? col + ' / span ' + span : (on ? '1 / -1' : 'auto');
-        col += span;
         const pin = t.querySelector('.pin');
         pin.textContent = pinned ? '★' : '☆';
         pin.title = pinned ? 'Retirer l\'étoile' : 'Mettre en avant';
       });
     });
+  }
+  function hideTile(tile) {
+    const id = tile.dataset.usageId;
+    if (!HIDDEN.includes(id)) HIDDEN.push(id);
+    store.set('hidden-tiles', JSON.stringify(HIDDEN));
+    location.reload();
   }
   function toggleFeatured(tile) {
     const pins = loadPins(), row = rowOf(tile);
@@ -1116,6 +1254,13 @@
     pin.setAttribute('role', 'button');
     pin.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleFeatured(tile); });
     tile.appendChild(pin);
+    const hide = document.createElement('span');
+    hide.className = 'hide-btn';
+    hide.setAttribute('role', 'button');
+    hide.textContent = '✕';
+    hide.title = 'Masquer cette bulle (réaffichage dans Réglages)';
+    hide.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); hideTile(tile); });
+    tile.appendChild(hide);
   });
   // Reprise de l'étoile posée avec la version précédente
   const oldPin = tiles.find(t => t.dataset.usageId === store.get('featured-tile'));
@@ -1124,8 +1269,10 @@
   window.addEventListener('resize', applyFeatured);
   // Au clavier : touche + ou * sur la tuile sélectionnée
   document.addEventListener('keydown', (e) => {
-    if (document.querySelector('dialog[open]') || (e.key !== '+' && e.key !== '*')) return;
-    if (tiles.includes(document.activeElement)) { e.preventDefault(); toggleFeatured(document.activeElement); }
+    if (document.querySelector('dialog[open]')) return;
+    if (!tiles.includes(document.activeElement)) return;
+    if (e.key === '+' || e.key === '*') { e.preventDefault(); toggleFeatured(document.activeElement); }
+    else if (e.key === 'Delete') { e.preventDefault(); hideTile(document.activeElement); }
   });
 
   // ---------- Réglages ----------
@@ -1150,7 +1297,50 @@
     resetBtn.textContent = 'Statistiques effacées ✓';
   });
 
+  // Brouillon des bulles (appliqué à « Enregistrer »)
+  const visList = document.getElementById('visList');
+  const plMsg = document.getElementById('plMsg');
+  let draftCustom = [], draftHidden = new Set();
+  function parseListId(v) {
+    v = v.trim();
+    const m = v.match(/[?&]list=([A-Za-z0-9_-]+)/);
+    if (m) return m[1];
+    return /^([A-Za-z0-9_-]{10,}|LL|WL)$/.test(v) ? v : '';
+  }
+  function renderVis() {
+    const items = allTiles.filter(t => !t.classList.contains('tile-custom'))
+      .map(t => ({ id: t.dataset.usageId, name: t.querySelector('.ch-name').textContent, custom: false }))
+      .concat(draftCustom.map(c => ({ id: 'pl-' + c.id, name: c.name, custom: true })));
+    visList.innerHTML = '';
+    items.forEach(it => {
+      const row = document.createElement('div'); row.className = 'vis-row';
+      const lab = document.createElement('label'); lab.className = 'check';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !draftHidden.has(it.id);
+      cb.addEventListener('change', () => { if (cb.checked) draftHidden.delete(it.id); else draftHidden.add(it.id); });
+      lab.append(cb, document.createTextNode(' ' + it.name + (it.custom ? ' (playlist)' : '')));
+      row.appendChild(lab);
+      if (it.custom) {
+        const del = document.createElement('button'); del.type = 'button'; del.textContent = 'Supprimer';
+        del.addEventListener('click', () => { draftCustom = draftCustom.filter(c => 'pl-' + c.id !== it.id); draftHidden.delete(it.id); renderVis(); });
+        row.appendChild(del);
+      }
+      visList.appendChild(row);
+    });
+  }
+  document.getElementById('plAdd').addEventListener('click', () => {
+    const list = parseListId(document.getElementById('plUrl').value);
+    if (!list) { plMsg.textContent = 'Lien non reconnu : collez l\'adresse d\'une playlist (elle contient « list= »).'; return; }
+    draftCustom.push({ id: Date.now().toString(36), name: document.getElementById('plName').value.trim() || 'Playlist', list, auto: document.getElementById('plAuto').checked });
+    document.getElementById('plName').value = ''; document.getElementById('plUrl').value = '';
+    plMsg.textContent = 'Playlist ajoutée : cliquez sur Enregistrer pour l\'afficher.';
+    renderVis();
+  });
+
   function openDialog() {
+    draftCustom = CUSTOM.map(c => Object.assign({}, c));
+    draftHidden = new Set(HIDDEN);
+    plMsg.textContent = '';
+    renderVis();
     jfInput.value = store.get('jellyfin-url');
     jfKeyInput.value = store.get('jellyfin-key');
     haTokenInput.value = store.get('ha-token');
@@ -1173,6 +1363,12 @@
     store.set('night-auto', nightInput.checked ? '1' : '0');
     store.set('idle-delay', idleInput.value);
     store.set('auto-featured', autoInput.checked ? '1' : '0');
+    const hiddenOut = Array.from(draftHidden).filter(id => !id.startsWith('pl-') || draftCustom.some(c => 'pl-' + c.id === id));
+    const beforeB = store.get('custom-bubbles', '[]') + '|' + store.get('hidden-tiles', '[]');
+    const afterB = JSON.stringify(draftCustom) + '|' + JSON.stringify(hiddenOut);
+    store.set('custom-bubbles', JSON.stringify(draftCustom));
+    store.set('hidden-tiles', JSON.stringify(hiddenOut));
+    if (beforeB !== afterB) { location.reload(); return; }
     applyFeatured();
     applyJellyfin();
     refreshHA();
@@ -1272,7 +1468,8 @@
     if (!bg) {
       bg = document.createElement('div');
       bg.className = 'usage-bg';
-      tile.insertBefore(bg, tile.firstChild);
+      const host = tile.querySelector('.orb') || tile;
+      host.insertBefore(bg, host.firstChild);
     }
     bg.innerHTML = counts.map(c => {
       const h = c === 0 ? 3 : Math.min(100, Math.max(8, Math.round((c / USAGE_SCALE) * 100)));
@@ -1343,16 +1540,16 @@
       if (launching) return;
       launching = true;
       if (reduceMotion) { location.href = tile.href; return; }
-      const r = tile.getBoundingClientRect();
+      const r = tile.querySelector('.orb').getBoundingClientRect();
       const accent = getComputedStyle(tile).getPropertyValue('--accent').trim();
       launchFx.className = '';
       Object.assign(launchFx.style, {
         left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
-        right: 'auto', bottom: 'auto', background: accent
+        right: 'auto', bottom: 'auto', background: accent, borderRadius: '50%'
       });
       tile.classList.add('launch-src');
       document.querySelector('.grid').classList.add('launching');
-      requestAnimationFrame(() => requestAnimationFrame(() => launchFx.classList.add('go')));
+      requestAnimationFrame(() => requestAnimationFrame(() => { launchFx.style.borderRadius = ''; launchFx.classList.add('go'); }));
       setTimeout(() => { location.href = tile.href; }, 380);
     });
   });
@@ -1465,7 +1662,7 @@
 
     const targets = tiles.concat(Array.from(document.querySelectorAll('.settings-btn')));
     const current = targets.includes(active) ? active : null;
-    if (!current) { e.preventDefault(); tiles[0].focus(); return; }
+    if (!current) { e.preventDefault(); (tiles[0] || document.getElementById('openSettings')).focus(); return; }
 
     const r = current.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -1498,6 +1695,24 @@
     tiles[idx].click();
   });
 
+  // ---------- Plein écran (Firefox, Chrome…) ----------
+  const fsBtn = document.getElementById('fsBtn');
+  const inFs = () => !!document.fullscreenElement;
+  function toggleFs() {
+    if (inFs()) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => {});
+  }
+  function updateFs() { fsBtn.textContent = inFs() ? 'Quitter le plein écran' : 'Plein écran'; }
+  if (!document.fullscreenEnabled) fsBtn.hidden = true;
+  fsBtn.addEventListener('click', toggleFs);
+  document.addEventListener('fullscreenchange', updateFs);
+  document.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA' || a.tagName === 'SELECT')) return;
+    if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFs(); }
+  });
+
   // ---------- Démarrage ----------
   tick();
   setInterval(tick, 15000);
@@ -1511,7 +1726,7 @@
   setInterval(refreshWeather, 15 * 60 * 1000);
   resetIdle();
   window.addEventListener('resize', () => { if (tiles.includes(document.activeElement)) onTileFocus(document.activeElement); });
-  tiles[0].focus();
+  if (tiles[0]) tiles[0].focus();
 </script>
 
 </body>
