@@ -1807,7 +1807,17 @@
     const W = grid.clientWidth, H = grid.clientHeight, m = Math.min(W, H);
     const dt = sleep.last ? Math.min(0.1, (ms - sleep.last) / 1000) : 0;
     sleep.last = ms;
-    sleep.k = Math.max(0, Math.min(1, sleep.k + sleep.dir * dt / (sleep.dir > 0 ? 2.8 : 1.1)));
+    sleep.k = Math.max(0, Math.min(1, sleep.k + sleep.dir * dt / (sleep.dir > 0 || sleeping ? 2.8 : 1.1)));
+    // Veille : de temps en temps, retour au centre quelques secondes, puis repart dans les coins (durées aléatoires)
+    if (sleeping && !reduceMotion) {
+      if (sleep.dir > 0 && sleep.k >= 1) {
+        if (!sleep.next) sleep.next = ms + 8000 + Math.random() * 17000;
+        if (ms >= sleep.next) { sleep.dir = -1; sleep.next = 0; }
+      } else if (sleep.dir < 0 && sleep.k <= 0) {
+        if (!sleep.next) sleep.next = ms + 3000 + Math.random() * 4000;
+        if (ms >= sleep.next) { sleep.dir = 1; sleep.next = 0; }
+      }
+    }
     const e = ease(sleep.k), t = ms / 1000;
     sleep.items.forEach(b => {
       const sx = W * 0.085, sy = H * 0.1;
@@ -1847,7 +1857,7 @@
     grid.classList.remove('laid');
     document.body.classList.add('sleeping');
     sleeping = true; waking = false;
-    sleep.dir = reduceMotion ? 1 : 1; sleep.k = reduceMotion ? 1 : 0; sleep.last = 0;
+    sleep.dir = 1; sleep.k = reduceMotion ? 1 : 0; sleep.last = 0; sleep.next = 0;
     if (!sleep.raf) sleep.raf = requestAnimationFrame(sleepFrame);
   }
   function resetIdle() {
@@ -1860,7 +1870,7 @@
     if (e.type === 'click' && Date.now() - wokeAt < 600) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (sleeping) {
       wokeAt = Date.now();
-      sleeping = false; waking = true; sleep.dir = -1;
+      sleeping = false; waking = true; sleep.dir = -1; sleep.next = 0;
       if (!sleep.raf) sleep.raf = requestAnimationFrame(sleepFrame);
       // La touche qui réveille l'écran ne lance rien
       if (e.type === 'keydown' || e.type === 'click' || e.type === 'pointerdown') {
