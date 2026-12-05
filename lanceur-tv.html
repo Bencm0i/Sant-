@@ -418,6 +418,7 @@
   /* ---------- Tuile mise en avant ---------- */
   .grid > a.tile.featured { height: calc(var(--tile-h) * 1.45); }
   .grid > a.tile:not(.featured) { align-self: center; }
+  @media (max-height: 800px) { .grid > a.tile.featured { height: calc(var(--tile-h) * 1.25); } }
   a.tile.featured { border-color: var(--accent); }
   a.tile.featured .ch-name { font-size: clamp(1.6rem, 2.6vw, 2.4rem); }
   a.tile.featured .tile-icon, a.tile.featured .tile-logo { width: 56px; height: 56px; }
@@ -429,7 +430,7 @@
     color: var(--text); font-size: 1.15rem; line-height: 1; cursor: pointer;
   }
   .pin:hover { border-color: var(--accent); transform: scale(1.12); }
-  .featured .pin { background: var(--accent); border-color: var(--accent); color: #0b0d11; }
+  .pinned .pin { background: var(--accent); border-color: var(--accent); color: #0b0d11; }
   .footer-btns { display: flex; gap: 10px; flex-shrink: 0; }
   .settings-btn[aria-pressed="true"] { background: #8b6bff; border-color: #8b6bff; color: #fff; }
   .settings-btn:focus-visible { box-shadow: 0 0 0 2px #fff; }
@@ -860,6 +861,12 @@
   <input id="dimRange" type="range" min="0" max="90" step="5" value="45">
 
   <hr class="settings-sep">
+  <h3>Mise en avant et statistiques</h3>
+  <label class="check"><input id="autoFeatured" type="checkbox" checked> Agrandir la tuile la plus utilisée de chaque rangée</label>
+  <p class="hint">Une étoile posée sur une tuile reste prioritaire dans sa rangée.</p>
+  <button type="button" id="resetStats">Réinitialiser les statistiques</button>
+
+  <hr class="settings-sep">
   <h3>Confort</h3>
   <label class="check"><input id="nightAuto" type="checkbox" checked> Mode nuit automatique (22 h – 7 h)</label>
   <label for="idleDelay">Économiseur d'écran</label>
@@ -1055,31 +1062,47 @@
     if (!haDown) haError.close(); else btn.focus();
   });
 
-  // ---------- Tuile mise en avant (une seule à la fois) ----------
-  function applyFeatured(id) {
+  // ---------- Mise en avant : une tuile par rangée (étoile, sinon la plus utilisée) ----------
+  const rowOf = t => t.classList.contains('r1') ? 'r1' : t.classList.contains('r3') ? 'r3' : 'mid';
+  function loadPins() {
+    try { return JSON.parse(store.get('pinned-rows', '{}')) || {}; } catch (e) { return {}; }
+  }
+  function applyFeatured() {
     const wide = window.matchMedia('(min-width: 901px)').matches;
+    const auto = store.get('auto-featured', '1') === '1';
+    const pins = loadPins();
     ['r1', 'mid', 'r3'].forEach(row => {
-      const group = tiles.filter(t => row === 'mid' ? !t.matches('.r1, .r3') : t.classList.contains(row));
-      const has = group.some(t => t.dataset.usageId === id);
+      const group = tiles.filter(t => rowOf(t) === row);
+      let chosen = group.find(t => t.dataset.usageId === pins[row]);
+      if (!chosen && auto) {
+        // La plus lancée sur 14 jours ; à égalité, la première de la rangée
+        let max = 0;
+        group.forEach(t => { const n = usageTotal(t.dataset.usageId); if (n > max) { max = n; chosen = t; } });
+      }
       // 16 colonnes : rangée de 4 = 7+3+3+3, rangée de 3 = 6+4+4
-      const big = group.length === 4 ? 7 : 6, small = group.length === 4 ? 3 : 4;
-      let col = has ? (group.length === 4 ? 1 : 2) : (group.length === 4 ? 1 : 3);
+      const four = group.length === 4;
+      const big = four ? 7 : 6, small = four ? 3 : 4;
+      let col = four ? 1 : chosen ? 2 : 3;
       group.forEach(t => {
-        const on = t.dataset.usageId === id;
-        const span = !has ? 4 : on ? big : small;
+        const on = t === chosen;
+        const pinned = pins[row] === t.dataset.usageId;
+        const span = !chosen ? 4 : on ? big : small;
         t.classList.toggle('featured', on);
+        t.classList.toggle('pinned', pinned);
         t.style.gridColumn = wide ? col + ' / span ' + span : (on ? '1 / -1' : 'auto');
         col += span;
         const pin = t.querySelector('.pin');
-        pin.textContent = on ? '★' : '☆';
-        pin.title = on ? 'Ne plus mettre en avant' : 'Mettre en avant';
+        pin.textContent = pinned ? '★' : '☆';
+        pin.title = pinned ? 'Retirer l\'étoile' : 'Mettre en avant';
       });
     });
   }
   function toggleFeatured(tile) {
-    const id = tile.classList.contains('featured') ? '' : tile.dataset.usageId;
-    store.set('featured-tile', id);
-    applyFeatured(id);
+    const pins = loadPins(), row = rowOf(tile);
+    if (pins[row] === tile.dataset.usageId) delete pins[row];
+    else pins[row] = tile.dataset.usageId;
+    store.set('pinned-rows', JSON.stringify(pins));
+    applyFeatured();
     tile.focus({ preventScroll: true });
     onTileFocus(tile);
   }
@@ -1090,8 +1113,11 @@
     pin.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleFeatured(tile); });
     tile.appendChild(pin);
   });
-  applyFeatured(store.get('featured-tile'));
-  window.addEventListener('resize', () => applyFeatured(store.get('featured-tile')));
+  // Reprise de l'étoile posée avec la version précédente
+  const oldPin = tiles.find(t => t.dataset.usageId === store.get('featured-tile'));
+  if (oldPin) store.set('pinned-rows', JSON.stringify({ [rowOf(oldPin)]: oldPin.dataset.usageId }));
+  store.set('featured-tile', '');
+  window.addEventListener('resize', applyFeatured);
   // Au clavier : touche + ou * sur la tuile sélectionnée
   document.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]') || (e.key !== '+' && e.key !== '*')) return;
@@ -1106,17 +1132,34 @@
   const nightInput = document.getElementById('nightAuto');
   const idleInput = document.getElementById('idleDelay');
 
+  const autoInput = document.getElementById('autoFeatured');
+  const resetBtn = document.getElementById('resetStats');
+  let resetArmed = false;
+  function disarmReset() { resetArmed = false; resetBtn.textContent = 'Réinitialiser les statistiques'; }
+  // Deux appuis pour éviter un effacement accidentel
+  resetBtn.addEventListener('click', () => {
+    if (!resetArmed) { resetArmed = true; resetBtn.textContent = 'Confirmer : tout effacer ?'; return; }
+    saveUsage({});
+    renderAllUsage();
+    applyFeatured();
+    resetArmed = false;
+    resetBtn.textContent = 'Statistiques effacées ✓';
+  });
+
   function openDialog() {
     jfInput.value = store.get('jellyfin-url');
     jfKeyInput.value = store.get('jellyfin-key');
     haTokenInput.value = store.get('ha-token');
     haEntInput.value = store.get('ha-entities');
     nightInput.checked = store.get('night-auto', '1') === '1';
+    autoInput.checked = store.get('auto-featured', '1') === '1';
+    disarmReset();
     idleInput.value = store.get('idle-delay', '5');
     dialog.showModal();
     jfInput.focus();
   }
   document.getElementById('openSettings').addEventListener('click', openDialog);
+  dialog.addEventListener('close', () => { if (tiles.includes(document.activeElement)) onTileFocus(document.activeElement); });
   document.getElementById('cancelBtn').addEventListener('click', () => dialog.close());
   document.getElementById('saveBtn').addEventListener('click', () => {
     store.set('jellyfin-url', jfInput.value.trim());
@@ -1125,6 +1168,8 @@
     store.set('ha-entities', haEntInput.value.trim());
     store.set('night-auto', nightInput.checked ? '1' : '0');
     store.set('idle-delay', idleInput.value);
+    store.set('auto-featured', autoInput.checked ? '1' : '0');
+    applyFeatured();
     applyJellyfin();
     refreshHA();
     updateNight();
@@ -1308,6 +1353,8 @@
     launchFx.className = '';
     document.querySelector('.grid').classList.remove('launching');
     tiles.forEach(t => t.classList.remove('launch-src'));
+    renderAllUsage();
+    applyFeatured();
   });
 
   // Pointeur télécommande : un clic hors tuile active la tuile sélectionnée
@@ -1448,6 +1495,8 @@
   refreshHA();
   setInterval(refreshHA, 60 * 1000);
   renderAllUsage();
+  applyFeatured();
+  setInterval(() => { renderAllUsage(); applyFeatured(); }, 60 * 60 * 1000);
   refreshWeather();
   setInterval(refreshWeather, 15 * 60 * 1000);
   resetIdle();
