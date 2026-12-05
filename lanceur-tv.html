@@ -695,18 +695,6 @@
   body.compact .clock { font-size: 1.5rem; }
   body.compact .clock span { margin-top: 0; }
   body.compact footer { margin-top: 0.4vh; padding-top: 0.8vh; }
-  body.compact .row-label { margin: 0; }
-  body.compact .ch-sub:not(:empty) { display: none; }
-  body.compact a.tile.has-error .ch-sub { display: -webkit-box; font-size: 0.7rem; }
-  body.compact .tile-body { padding-top: 6px; }
-  body.compact .ch-name { font-size: 0.9rem; }
-  body.compact .grid > a.tile.featured .ch-name { font-size: 1rem; }
-  body.compact.tight .row-label { height: 0; margin: 0; overflow: hidden; visibility: hidden; }
-  body.compact .grid { row-gap: 0; }
-  body.compact .orb .tile-icon, body.compact .orb .tile-logo { width: 42%; height: 42%; }
-  body.compact .orb .ch-num { top: 5%; min-width: 18px; height: 16px; font-size: 0.6rem; padding: 0 4px; }
-  body.compact .orb .live { font-size: 0; letter-spacing: 0; padding: 0; width: 16px; height: 16px; justify-content: center; border-radius: 50%; bottom: 8%; }
-  body.compact .orb .live::before { width: 7px; height: 7px; }
 
   /* ---------- Masquer / playlists / plein écran ---------- */
   .is-hidden { display: none !important; }
@@ -727,6 +715,31 @@
   #visList .vis-row button { padding: 4px 10px; font-size: 0.78rem; color: #ff7a85; }
   #plMsg { min-height: 1.2em; margin-top: 8px; }
   @media (hover: none) { .hide-btn { opacity: 0.8; } }
+
+  /* ================= Disposition libre « montre » ================= */
+  .grid { position: relative; display: block; flex: 1; min-height: 240px; }
+  .grid > .row-label { display: none; }
+  a.tile, .grid > a.tile, .grid > a.tile.featured, .grid > a.tile:not(.featured) {
+    position: absolute; margin: 0; padding: 0; min-width: 0; align-self: auto;
+    width: var(--d); height: var(--d);
+  }
+  .grid.laid > a.tile { transition: left 0.6s cubic-bezier(.2,.8,.2,1), top 0.6s cubic-bezier(.2,.8,.2,1), width 0.6s cubic-bezier(.2,.8,.2,1), height 0.6s cubic-bezier(.2,.8,.2,1); }
+  a.tile:hover, a.tile:focus { z-index: 6; }
+  .orb { width: 100%; height: 100%; padding-bottom: 24%; }
+  .orb .tile-icon, .orb .tile-logo { width: 42%; height: auto; aspect-ratio: 1; }
+  .orb .ch-num { top: 6%; min-width: 18px; height: 16px; font-size: 0.6rem; padding: 0 4px; }
+  .orb .live { top: 17%; bottom: auto; left: auto; right: 17%; translate: none; width: 14px; height: 14px; padding: 0; font-size: 0; letter-spacing: 0; border-radius: 50%; justify-content: center; }
+  .orb .live::before { width: 6px; height: 6px; }
+  .tile-body { position: absolute; inset: 0; z-index: 3; width: auto; padding: 0 9% 14%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; pointer-events: none; }
+  .tile-body .ch-name { font-size: var(--fs, 0.9rem); line-height: 1.1; text-shadow: 0 1px 6px rgba(0,0,0,0.9); }
+  .tile-body .ch-sub { display: none; }
+  a.tile.has-error .tile-body .ch-sub { display: block; position: absolute; top: 100%; left: 50%; translate: -50% 4px; width: 150%; text-align: center; font-size: 0.7rem; text-shadow: 0 1px 6px #000; }
+  a.tile.mini .tile-body .ch-name { display: none; }
+  .pin, .hide-btn { width: 26px; height: 26px; font-size: 0.85rem; top: -2px; opacity: 0; transition: opacity 0.2s ease; }
+  .pin { right: -2px; left: auto; bottom: auto; }
+  .hide-btn { left: -2px; right: auto; }
+  a.tile:hover .pin, a.tile:focus .pin, a.tile.pinned .pin, a.tile:hover .hide-btn, a.tile:focus .hide-btn { opacity: 1; }
+  @media (hover: none) { .pin, .hide-btn { opacity: 0.8; } }
 </style>
 </head>
 <body>
@@ -1233,47 +1246,67 @@
   function loadPins() {
     try { return JSON.parse(store.get('pinned-rows', '{}')) || {}; } catch (e) { return {}; }
   }
-  // Ajuste la taille des bulles (et le chevauchement) pour éviter tout défilement
-  function fitToScreen() {
-    const root = document.documentElement, b = document.body;
-    const set = (k, compact) => {
-      root.style.setProperty('--fit', k);
-      root.style.setProperty('--ovl', -Math.round((1 - k) * 70) + 'px');
-      b.classList.toggle('compact', compact);
-      b.classList.toggle('tight', compact && k < 0.8);
-    };
-    const fits = () => root.scrollHeight <= window.innerHeight + 1;
-    if (!window.matchMedia('(min-width: 901px)').matches) { set(1, false); return; }
-    set(1, false);
-    if (fits()) return;
-    for (let k = 1; k >= 0.4; k -= 0.05) { set(k, true); if (fits()) return; }
+  // Disposition libre : taille selon l'usage, bulles tassées au centre (comme sur une montre)
+  function layoutBubbles() {
+    document.body.classList.toggle('compact', window.innerHeight < 720);
+    const grid = document.querySelector('.grid');
+    const W = grid.clientWidth, H = grid.clientHeight;
+    if (!W || !H || !tiles.length) return;
+    const auto = store.get('auto-featured', '1') === '1';
+    const pins = Object.values(loadPins());
+    const counts = tiles.map(t => usageTotal(t.dataset.usageId));
+    const maxN = Math.max(0, ...counts);
+    const items = tiles.map((t, i) => {
+      let f = 1;
+      if (auto && maxN > 0) f = 0.8 + 0.6 * Math.sqrt(counts[i] / maxN);
+      if (pins.includes(t.dataset.usageId)) f = Math.max(f, 1.55);
+      return { t, r: f, x: 0, y: 0 };
+    });
+    const asp = Math.sqrt(W / H);
+    items.slice().sort((a, b) => b.r - a.r).forEach((it, k) => {
+      const a = k * 2.39996, rad = Math.sqrt(k + 0.3) * 1.5;
+      it.x = Math.cos(a) * rad * asp; it.y = Math.sin(a) * rad / asp;
+    });
+    const gap = 0.12;
+    for (let iter = 0; iter < 600; iter++) {
+      for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+        const a = items[i], b = items[j];
+        let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.001;
+        const min = a.r + b.r + gap;
+        if (d < min) {
+          const p = (min - d) / 2; dx /= d; dy /= d;
+          a.x -= dx * p; a.y -= dy * p; b.x += dx * p; b.y += dy * p;
+        }
+      }
+      items.forEach(it => { it.x -= it.x * 0.004 / asp; it.y -= it.y * 0.02 * asp; });
+    }
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    items.forEach(it => { x0 = Math.min(x0, it.x - it.r); x1 = Math.max(x1, it.x + it.r); y0 = Math.min(y0, it.y - it.r); y1 = Math.max(y1, it.y + it.r); });
+    const m = 10;
+    const sc = Math.min((W - 2 * m) / (x1 - x0), (H - 2 * m) / (y1 - y0), H * 0.21);
+    const ox = (W - (x1 - x0) * sc) / 2 - x0 * sc, oy = (H - (y1 - y0) * sc) / 2 - y0 * sc;
+    items.forEach(it => {
+      const d = 2 * it.r * sc, t = it.t;
+      t.style.left = (ox + (it.x - it.r) * sc) + 'px';
+      t.style.top = (oy + (it.y - it.r) * sc) + 'px';
+      t.style.setProperty('--d', d + 'px');
+      t.style.setProperty('--fs', Math.max(9, Math.min(20, d * 0.12)) + 'px');
+      t.classList.toggle('mini', d < 74);
+    });
+    if (!grid.classList.contains('laid')) requestAnimationFrame(() => requestAnimationFrame(() => grid.classList.add('laid')));
   }
-  window.addEventListener('resize', fitToScreen);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitToScreen);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layoutBubbles);
 
   function applyFeatured() {
-    const wide = window.matchMedia('(min-width: 901px)').matches;
-    const auto = store.get('auto-featured', '1') === '1';
     const pins = loadPins();
-    ['r1', 'mid', 'r3'].forEach(row => {
-      const group = tiles.filter(t => rowOf(t) === row);
-      let chosen = group.find(t => t.dataset.usageId === pins[row]);
-      if (!chosen && auto) {
-        // La plus lancée sur 14 jours ; à égalité, la première de la rangée
-        let max = 0;
-        group.forEach(t => { const n = usageTotal(t.dataset.usageId); if (n > max) { max = n; chosen = t; } });
-      }
-      group.forEach(t => {
-        const on = t === chosen;
-        const pinned = pins[row] === t.dataset.usageId;
-        t.classList.toggle('featured', on);
-        t.classList.toggle('pinned', pinned);
-        const pin = t.querySelector('.pin');
-        pin.textContent = pinned ? '★' : '☆';
-        pin.title = pinned ? 'Retirer l\'étoile' : 'Mettre en avant';
-      });
+    tiles.forEach(t => {
+      const pinned = Object.values(pins).includes(t.dataset.usageId);
+      t.classList.toggle('pinned', pinned);
+      const pin = t.querySelector('.pin');
+      pin.textContent = pinned ? '★' : '☆';
+      pin.title = pinned ? 'Retirer l\'étoile' : 'Mettre en avant';
     });
-    fitToScreen();
+    layoutBubbles();
   }
   function hideTile(tile) {
     const id = tile.dataset.usageId;
