@@ -17,6 +17,7 @@
     --text-dim: #7d8590;
     --line: #23272f;
     --bg-dim: 0.45;
+    --tile-h: clamp(120px, 16vh, 160px);
     box-sizing: border-box;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -159,26 +160,24 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(16, minmax(0, 1fr));
     gap: clamp(12px, 1.6vw, 20px);
     flex: 1;
     align-content: center;
   }
 
-  /* YouTube : tuile 2x plus grande (2 colonnes x 2 lignes), au centre */
-  .grid > .tile-youtube {
-    grid-column: 2 / span 2;
-    grid-row: 2 / span 2;
-    height: auto;
-  }
-  .grid > .tile-screensaver { grid-column: 2; }
-  .grid > .tile-ha { grid-column: 3; }
+  /* Grille en 16 colonnes : une tuile normale = 4 colonnes,
+     YouTube = 6 colonnes et 1,5x la hauteur, au centre. */
+  .grid > .tile { grid-column: span 4; }
+  .grid > .tile-rmc      { grid-column: 2 / span 4;  grid-row: 2; align-self: center; }
+  .grid > .tile-youtube  { grid-column: 6 / span 6;  grid-row: 2; height: calc(var(--tile-h) * 1.5); }
+  .grid > .tile-jellyfin { grid-column: 12 / span 4; grid-row: 2; align-self: center; }
 
   /* Écrans étroits : 2 colonnes, YouTube en pleine largeur */
   @media (max-width: 900px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .grid > .tile-youtube { grid-column: 1 / span 2; grid-row: auto / span 2; }
-    .grid > .tile-screensaver, .grid > .tile-ha { grid-column: auto; }
+    .grid > .tile, .grid > .tile-rmc, .grid > .tile-jellyfin { grid-column: auto; grid-row: auto; }
+    .grid > .tile-youtube { grid-column: 1 / span 2; grid-row: auto; }
   }
 
   a.tile, button.tile {
@@ -186,7 +185,7 @@
     position: relative;
     display: flex;
     align-items: stretch;
-    height: clamp(120px, 16vh, 160px);
+    height: var(--tile-h);
     background:
       radial-gradient(120% 140% at 0% 0%, var(--tint), transparent 60%),
       linear-gradient(160deg, rgba(24,28,36,0.82), rgba(12,14,19,0.82));
@@ -340,14 +339,14 @@
     pointer-events: none;
     z-index: 0;
   }
-  .tile-youtube .tile-body { padding: clamp(22px, 3vh, 34px) 140px clamp(22px, 3vh, 34px) clamp(26px, 2.4vw, 38px); }
+  .tile-youtube .tile-body { padding: 18px 110px 18px clamp(22px, 2vw, 30px); }
   .tile-youtube .ch-num { font-size: 0.85rem; min-width: 30px; height: 28px; border-radius: 8px; }
-  .tile-youtube .ch-name { font-size: clamp(2.4rem, 4.2vw, 3.6rem); line-height: 1; margin-top: auto; }
-  .tile-youtube .ch-sub { font-size: 1.05rem; margin-top: 10px; }
+  .tile-youtube .ch-name { font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1; margin-top: auto; }
+  .tile-youtube .ch-sub { font-size: 0.95rem; margin-top: 6px; }
   .tile-youtube .eyebrow {
     margin-top: auto;
-    margin-bottom: 10px;
-    font-size: 0.72rem;
+    margin-bottom: 6px;
+    font-size: 0.68rem;
     font-weight: 500;
     letter-spacing: 0.18em;
     text-transform: uppercase;
@@ -355,16 +354,16 @@
   }
   .tile-youtube .ch-name { margin-top: 0; }
   .tile-youtube .tile-icon {
-    top: 50%; right: clamp(26px, 3vw, 44px);
-    width: clamp(76px, 7vw, 104px); height: clamp(76px, 7vw, 104px);
-    margin-top: calc(clamp(76px, 7vw, 104px) / -2);
-    padding: 22px;
+    top: 50%; right: clamp(22px, 2.4vw, 34px);
+    width: clamp(58px, 5vw, 76px); height: clamp(58px, 5vw, 76px);
+    margin-top: calc(clamp(58px, 5vw, 76px) / -2);
+    padding: 17px;
     border-radius: 50%;
     background: var(--accent);
     border: none;
     color: #fff;
     opacity: 1;
-    box-shadow: 0 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent), 0 14px 40px -6px color-mix(in srgb, var(--accent) 80%, transparent);
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--accent) 18%, transparent), 0 14px 40px -6px color-mix(in srgb, var(--accent) 80%, transparent);
   }
   .tile-youtube .usage-bg { gap: 5px; padding: 0 20px 0 26px; }
 
