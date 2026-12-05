@@ -7,53 +7,34 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%93%BA</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
+  /* Propriétés animables : le halo de fond suit la tuile sélectionnée */
+  @property --focus-c { syntax: '<color>'; inherits: true; initial-value: #8b6bff; }
+  @property --fx { syntax: '<length>'; inherits: true; initial-value: 50vw; }
+  @property --fy { syntax: '<length>'; inherits: true; initial-value: 50vh; }
+
   :root {
     --bg-0: #05060a;
     --bg-1: #0c0f14;
     --panel: #12151b;
     --text: #eef1f5;
-    --text-dim: #7d8590;
+    --text-dim: #8a929d;
     --line: #23272f;
     --bg-dim: 0.45;
-    --tile-h: clamp(120px, 16vh, 160px);
+    --tile-h: clamp(104px, 13.5vh, 150px);
     box-sizing: border-box;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   * { box-sizing: border-box; }
-  #bgLayer {
-    position: fixed;
-    inset: 0;
-    z-index: -3;
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    pointer-events: none;
-  }
-  #bgScrim {
-    position: fixed;
-    inset: 0;
-    z-index: -2;
-    background: rgba(0, 0, 0, var(--bg-dim));
-    pointer-events: none;
-    transition: background 0.2s ease;
-  }
-  /* Quand un fond perso est actif : on adoucit les halos de couleur et on
-     renforce légèrement l'opacité des vignettes pour garder graphiques et
-     textes bien lisibles par-dessus l'image. */
-  body.has-wallpaper::before { opacity: 0.28; }
-  body.has-wallpaper a.tile, body.has-wallpaper button.tile {
-    background: rgba(10, 12, 16, 0.84);
-  }
   html, body { height: 100%; margin: 0; }
   body {
     position: relative;
     min-height: 100%;
     display: flex;
     flex-direction: column;
-    padding: 4.5vh 4.5vw;
+    padding: 3.5vh 4.5vw 3vh;
     color: var(--text);
     font-family: "Inter", "Segoe UI", Arial, sans-serif;
     background:
@@ -63,13 +44,24 @@
     overflow-x: hidden;
     isolation: isolate;
   }
+
+  /* ---------- Couches de fond ---------- */
+  #bgLayer {
+    position: fixed; inset: 0; z-index: -4;
+    background-size: cover; background-position: center; background-repeat: no-repeat;
+    pointer-events: none;
+  }
+  #bgScrim {
+    position: fixed; inset: 0; z-index: -3;
+    background: rgba(0, 0, 0, var(--bg-dim));
+    pointer-events: none;
+    transition: background 0.2s ease;
+  }
   body::before {
     content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
+    position: fixed; inset: 0; z-index: -2;
     pointer-events: none;
-    opacity: 0.55;
+    opacity: 0.45;
     background:
       radial-gradient(38vw 38vw at 8% 12%, rgba(63,109,255,0.35), transparent 70%),
       radial-gradient(42vw 42vw at 95% 10%, rgba(255,138,43,0.28), transparent 70%),
@@ -77,15 +69,35 @@
       radial-gradient(40vw 40vw at 100% 95%, rgba(45,212,191,0.22), transparent 70%);
     filter: blur(40px);
   }
+  #focusGlow {
+    position: fixed; inset: 0; z-index: -1;
+    pointer-events: none;
+    background: radial-gradient(55vw 45vh at var(--fx) var(--fy),
+      color-mix(in srgb, var(--focus-c) 24%, transparent), transparent 70%);
+    transition: --focus-c 0.6s ease, --fx 0.6s cubic-bezier(.2,.8,.2,1), --fy 0.6s cubic-bezier(.2,.8,.2,1);
+  }
+  body.has-wallpaper::before { opacity: 0.25; }
+  body.has-wallpaper a.tile { background: rgba(10, 12, 16, 0.84); }
 
+  /* Mode nuit : voile sombre par-dessus tout */
+  #nightShade {
+    position: fixed; inset: 0; z-index: 900;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 1.5s ease;
+  }
+  body.night #nightShade { opacity: 0.38; }
+
+  /* ---------- En-tête ---------- */
   header {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
     gap: 1rem;
     flex-wrap: wrap;
-    margin-bottom: 4vh;
-    padding-bottom: 2vh;
+    margin-bottom: 2.4vh;
+    padding-bottom: 1.8vh;
     border-bottom: 1px solid rgba(255,255,255,0.06);
   }
   .title-block h1 {
@@ -104,12 +116,38 @@
     color: var(--text-dim);
     font-size: clamp(0.85rem, 1.1vw, 0.95rem);
   }
+  .header-right {
+    display: flex;
+    align-items: flex-end;
+    gap: clamp(16px, 2.2vw, 28px);
+  }
+  .weather, .hours {
+    padding-right: clamp(16px, 2.2vw, 28px);
+    border-right: 1px solid var(--line);
+  }
+  .weather { display: flex; align-items: center; gap: 12px; }
+  .weather .icon { font-size: clamp(1.8rem, 2.6vw, 2.3rem); line-height: 1; }
+  .weather .figures { display: flex; flex-direction: column; }
+  .weather .temp {
+    font-family: "Space Grotesk", monospace;
+    font-weight: 700;
+    font-size: clamp(1.3rem, 2vw, 1.7rem);
+    line-height: 1.1;
+  }
+  .weather .place, .weather .range { font-size: 0.78rem; color: var(--text-dim); }
+  .hours { display: flex; gap: clamp(10px, 1.4vw, 18px); }
+  .hours:empty { display: none; }
+  .hour {
+    display: flex; flex-direction: column; align-items: center; gap: 2px;
+    font-size: 0.75rem; color: var(--text-dim);
+  }
+  .hour .h-icon { font-size: 1.15rem; line-height: 1.2; }
+  .hour .h-temp { font-family: "Space Grotesk", monospace; font-weight: 700; font-size: 0.9rem; color: var(--text); }
   .clock {
     font-family: "Space Grotesk", monospace;
     font-size: clamp(1.6rem, 3vw, 2.3rem);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
-    color: var(--text);
     line-height: 1;
   }
   .clock span {
@@ -123,64 +161,55 @@
     text-transform: capitalize;
   }
 
-  .header-right {
-    display: flex;
-    align-items: flex-end;
-    gap: clamp(16px, 2.4vw, 30px);
-  }
-  .weather {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding-right: clamp(16px, 2.4vw, 30px);
-    border-right: 1px solid var(--line);
-  }
-  .weather .icon {
-    font-size: clamp(1.8rem, 2.6vw, 2.3rem);
-    line-height: 1;
-  }
-  .weather .figures {
-    display: flex;
-    flex-direction: column;
-  }
-  .weather .temp {
-    font-family: "Space Grotesk", monospace;
-    font-weight: 700;
-    font-size: clamp(1.3rem, 2vw, 1.7rem);
-    line-height: 1.1;
-  }
-  .weather .place {
-    font-size: 0.78rem;
-    color: var(--text-dim);
-  }
-  .weather .range {
-    font-size: 0.78rem;
-    color: var(--text-dim);
-  }
-
+  /* ---------- Grille ---------- */
   .grid {
     display: grid;
     grid-template-columns: repeat(16, minmax(0, 1fr));
-    gap: clamp(12px, 1.6vw, 20px);
+    column-gap: clamp(12px, 1.6vw, 20px);
+    row-gap: clamp(10px, 1.4vh, 16px);
     flex: 1;
     align-content: center;
   }
-
-  /* Grille en 16 colonnes : une tuile normale = 4 colonnes,
-     YouTube = 6 colonnes et 1,5x la hauteur, au centre. */
+  .row-label {
+    grid-column: 1 / -1;
+    margin: 0.6vh 0 -0.2vh;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 0.78rem;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+  }
+  .row-label::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.08), transparent);
+  }
+  .row-label.l1 { grid-row: 1; }
+  .row-label.l2 { grid-row: 3; }
+  .row-label.l3 { grid-row: 5; }
   .grid > .tile { grid-column: span 4; }
-  .grid > .tile-rmc      { grid-column: 2 / span 4;  grid-row: 2; align-self: center; }
-  .grid > .tile-youtube  { grid-column: 6 / span 6;  grid-row: 2; height: calc(var(--tile-h) * 1.5); }
-  .grid > .tile-jellyfin { grid-column: 12 / span 4; grid-row: 2; align-self: center; }
+  .grid > .tile.r1 { grid-row: 2; }
+  .grid > .tile.r3 { grid-row: 6; }
+  .grid > .tile-rmc      { grid-column: 2 / span 4;  grid-row: 4; align-self: center; }
+  .grid > .tile-youtube  { grid-column: 6 / span 6;  grid-row: 4; height: calc(var(--tile-h) * 1.5); }
+  .grid > .tile-jellyfin { grid-column: 12 / span 4; grid-row: 4; align-self: center; }
 
-  /* Écrans étroits : 2 colonnes, YouTube en pleine largeur */
   @media (max-width: 900px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .grid > .tile, .grid > .tile-rmc, .grid > .tile-jellyfin { grid-column: auto; grid-row: auto; }
-    .grid > .tile-youtube { grid-column: 1 / span 2; grid-row: auto; }
+    .grid > .tile, .grid > .row-label,
+    .grid > .tile-rmc, .grid > .tile-jellyfin, .grid > .tile-youtube { grid-row: auto; }
+    .grid > .tile, .grid > .tile-rmc, .grid > .tile-jellyfin { grid-column: auto; }
+    .grid > .tile-youtube { grid-column: 1 / span 2; }
+    .hours { display: none; }
   }
 
-  a.tile, button.tile {
+  /* ---------- Tuiles ---------- */
+  a.tile {
     --tint: color-mix(in srgb, var(--accent, #666) 14%, transparent);
     position: relative;
     display: flex;
@@ -194,15 +223,13 @@
     border-radius: 16px;
     text-decoration: none;
     color: var(--text);
-    font-family: inherit;
     cursor: pointer;
     overflow: hidden;
     box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 10px 24px -14px rgba(0,0,0,0.7);
-    transition: transform 0.22s cubic-bezier(.2,.8,.2,1), box-shadow 0.22s ease, border-color 0.22s ease;
+    transition: transform 0.22s cubic-bezier(.2,.8,.2,1), box-shadow 0.22s ease, border-color 0.22s ease, opacity 0.25s ease;
     outline: none;
   }
-  a.tile:hover, a.tile:focus,
-  button.tile:hover, button.tile:focus {
+  a.tile:hover, a.tile:focus {
     transform: translateY(-4px) scale(1.025);
     border-color: var(--accent, #666);
     box-shadow:
@@ -218,7 +245,7 @@
     border-radius: 0 4px 4px 0;
     background: var(--accent, #444);
     box-shadow: 0 0 14px var(--accent, transparent);
-    z-index: 1;
+    z-index: 2;
     transition: top 0.22s ease, bottom 0.22s ease;
   }
   a.tile:focus .bar, a.tile:hover .bar { top: 0; bottom: 0; border-radius: 0; }
@@ -249,10 +276,11 @@
     flex-direction: column;
     justify-content: space-between;
     align-items: flex-start;
-    padding: 16px 60px 16px 22px;
+    padding: 14px 60px 14px 22px;
     min-width: 0;
   }
   .tile-body > * { max-width: 100%; }
+  .tile-top { display: flex; align-items: center; gap: 8px; }
   .ch-num {
     display: inline-flex;
     align-items: center;
@@ -267,13 +295,39 @@
     background: rgba(255,255,255,0.04);
     border: 1px solid rgba(255,255,255,0.08);
     border-radius: 6px;
-    letter-spacing: 0.02em;
     transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
   }
   a.tile:focus .ch-num, a.tile:hover .ch-num {
     color: #0b0d11;
     background: var(--accent);
     border-color: var(--accent);
+  }
+  .live {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    background: rgba(239, 59, 74, 0.14);
+    border: 1px solid rgba(239, 59, 74, 0.35);
+    color: #ff6b77;
+    font-size: 0.64rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+  }
+  .live::before {
+    content: "";
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: #ff3b4a;
+    box-shadow: 0 0 0 0 rgba(255,59,74,0.7);
+    animation: pulse 1.8s infinite;
+  }
+  @keyframes pulse {
+    0%   { box-shadow: 0 0 0 0 rgba(255,59,74,0.7); }
+    70%  { box-shadow: 0 0 0 7px rgba(255,59,74,0); }
+    100% { box-shadow: 0 0 0 0 rgba(255,59,74,0); }
   }
   .ch-name {
     font-family: "Space Grotesk", sans-serif;
@@ -305,54 +359,76 @@
   .tile-screensaver{ --accent: #38bdf8; }
   .tile-ha         { --accent: #60a5fa; }
 
-  .tile-icon {
+  /* Pastille d'icône (SVG par défaut, remplacée par le logo du site s'il se charge) */
+  .tile-icon, .tile-logo {
     position: absolute;
-    top: 14px;
-    right: 14px;
-    width: 38px;
-    height: 38px;
-    padding: 8px;
+    top: 12px;
+    right: 12px;
+    width: 40px;
+    height: 40px;
     border-radius: 11px;
+    z-index: 1;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  .tile-icon {
+    padding: 8px;
     background: color-mix(in srgb, var(--accent, #fff) 15%, transparent);
     border: 1px solid color-mix(in srgb, var(--accent, #fff) 25%, transparent);
     color: var(--accent, #fff);
     opacity: 0.85;
-    transition: opacity 0.2s ease, transform 0.2s ease;
-    z-index: 1;
   }
-  a.tile:hover .tile-icon, a.tile:focus .tile-icon {
-    opacity: 1;
-    transform: scale(1.08);
+  .tile-logo {
+    padding: 7px;
+    background: rgba(255,255,255,0.94);
+    object-fit: contain;
+    box-shadow: 0 4px 14px -4px rgba(0,0,0,0.6);
   }
+  a.tile:hover .tile-icon, a.tile:focus .tile-icon,
+  a.tile:hover .tile-logo, a.tile:focus .tile-logo { opacity: 1; transform: scale(1.08); }
 
-  /* Tuile vedette YouTube */
-  .tile-youtube {
-    --tint: color-mix(in srgb, var(--accent) 30%, transparent);
-  }
-  .tile-youtube::after {
-    content: "";
+  /* Vignette d'arrière-plan (ex. Jellyfin « Reprendre ») */
+  .tile-art {
     position: absolute;
-    width: 70%; aspect-ratio: 1;
-    right: -18%; bottom: -45%;
-    border-radius: 50%;
-    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 40%, transparent), transparent 65%);
-    pointer-events: none;
+    inset: 0;
     z-index: 0;
+    background-size: cover;
+    background-position: center;
+    opacity: 0.35;
+    -webkit-mask-image: linear-gradient(90deg, transparent 10%, #000 70%);
+            mask-image: linear-gradient(90deg, transparent 10%, #000 70%);
+    transition: opacity 0.3s ease;
   }
-  .tile-youtube .tile-body { padding: 18px 110px 18px clamp(22px, 2vw, 30px); }
+  a.tile:focus .tile-art, a.tile:hover .tile-art { opacity: 0.5; }
+
+  /* ---------- Tuile vedette YouTube ---------- */
+  .tile-youtube { --tint: color-mix(in srgb, var(--accent) 26%, transparent); }
+  .ambient { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+  .ambient i {
+    position: absolute;
+    width: 60%; aspect-ratio: 1;
+    border-radius: 50%;
+    filter: blur(30px);
+    opacity: 0.55;
+  }
+  .ambient i:nth-child(1) { background: radial-gradient(circle, #ff3b3b, transparent 65%); right: -15%; bottom: -55%; animation: drift1 16s ease-in-out infinite alternate; }
+  .ambient i:nth-child(2) { background: radial-gradient(circle, #ff8a2b, transparent 65%); right: 20%; top: -60%; opacity: 0.3; animation: drift2 22s ease-in-out infinite alternate; }
+  .ambient i:nth-child(3) { background: radial-gradient(circle, #b23bff, transparent 65%); left: -20%; bottom: -70%; opacity: 0.25; animation: drift3 19s ease-in-out infinite alternate; }
+  @keyframes drift1 { to { transform: translate(-30%, -20%) scale(1.15); } }
+  @keyframes drift2 { to { transform: translate(25%, 30%) scale(0.9); } }
+  @keyframes drift3 { to { transform: translate(35%, -25%) scale(1.2); } }
+  .tile-youtube .tile-body { padding: 16px 110px 16px clamp(22px, 2vw, 30px); }
   .tile-youtube .ch-num { font-size: 0.85rem; min-width: 30px; height: 28px; border-radius: 8px; }
-  .tile-youtube .ch-name { font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1; margin-top: auto; }
-  .tile-youtube .ch-sub { font-size: 0.95rem; margin-top: 6px; }
   .tile-youtube .eyebrow {
     margin-top: auto;
     margin-bottom: 6px;
     font-size: 0.68rem;
-    font-weight: 500;
+    font-weight: 600;
     letter-spacing: 0.18em;
     text-transform: uppercase;
-    color: var(--accent);
+    color: #ff6b6b;
   }
-  .tile-youtube .ch-name { margin-top: 0; }
+  .tile-youtube .ch-name { font-size: clamp(1.8rem, 3vw, 2.6rem); line-height: 1; }
+  .tile-youtube .ch-sub { font-size: 0.95rem; margin-top: 6px; }
   .tile-youtube .tile-icon {
     top: 50%; right: clamp(22px, 2.4vw, 34px);
     width: clamp(58px, 5vw, 76px); height: clamp(58px, 5vw, 76px);
@@ -367,19 +443,79 @@
   }
   .tile-youtube .usage-bg { gap: 5px; padding: 0 20px 0 26px; }
 
+  /* ---------- Animation de lancement ---------- */
+  #launchFx {
+    position: fixed;
+    z-index: 950;
+    pointer-events: none;
+    border-radius: 16px;
+    background: var(--accent, #8b6bff);
+    opacity: 0;
+  }
+  #launchFx.go {
+    transition: all 0.38s cubic-bezier(.6,0,.2,1);
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    border-radius: 0;
+    opacity: 1 !important;
+  }
+  .grid.launching a.tile:not(.launch-src) { opacity: 0.35; }
+
+  /* ---------- Pied de page / bandeau d'info ---------- */
   footer {
-    margin-top: 3.5vh;
-    padding-top: 2vh;
-    border-top: 1px solid var(--line);
+    margin-top: 2.4vh;
+    padding-top: 1.6vh;
+    border-top: 1px solid rgba(255,255,255,0.06);
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 1rem;
-    flex-wrap: wrap;
     color: var(--text-dim);
     font-size: 0.85rem;
   }
-
+  .info {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    flex: 1;
+  }
+  .info-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--focus-c);
+    box-shadow: 0 0 12px var(--focus-c);
+    transition: --focus-c 0.6s ease;
+  }
+  .info-name {
+    font-family: "Space Grotesk", sans-serif;
+    font-weight: 700;
+    font-size: 1.05rem;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .info-desc, .info-stats {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .info-stats { color: #a9b1bb; }
+  .info-sep { opacity: 0.4; }
+  .info-keys { margin-left: auto; white-space: nowrap; }
+  kbd {
+    display: inline-block;
+    min-width: 22px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    border: 1px solid var(--line);
+    background: rgba(255,255,255,0.05);
+    font-family: "Space Grotesk", monospace;
+    font-size: 0.75rem;
+    color: var(--text);
+    text-align: center;
+  }
   .settings-btn {
     background: transparent;
     border: 1px solid var(--line);
@@ -389,66 +525,83 @@
     cursor: pointer;
     font-size: 0.85rem;
     font-family: inherit;
+    flex-shrink: 0;
     transition: border-color 0.15s ease, color 0.15s ease;
   }
-  .settings-btn:focus, .settings-btn:hover {
-    color: var(--text);
-    border-color: #8b6bff;
-    outline: none;
-  }
+  .settings-btn:focus, .settings-btn:hover { color: var(--text); border-color: #8b6bff; outline: none; }
 
+  /* ---------- Économiseur d'écran intégré ---------- */
+  #idle {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 1.2s ease;
+  }
+  #idle.on { opacity: 1; pointer-events: auto; cursor: none; }
+  .idle-inner {
+    text-align: center;
+    transition: transform 3s ease;
+  }
+  .idle-time {
+    font-family: "Space Grotesk", monospace;
+    font-weight: 700;
+    font-size: clamp(5rem, 16vw, 14rem);
+    line-height: 1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: #e9edf3;
+  }
+  .idle-date {
+    margin-top: 1.5vh;
+    font-size: clamp(1rem, 2vw, 1.6rem);
+    color: #7d8590;
+    text-transform: capitalize;
+  }
+  .idle-weather {
+    margin-top: 3vh;
+    font-family: "Space Grotesk", monospace;
+    font-size: clamp(1.2rem, 2.4vw, 2rem);
+    color: #c4cad3;
+  }
+  .idle-hint { margin-top: 5vh; font-size: 0.85rem; color: #4a515b; }
+
+  /* ---------- Réglages ---------- */
   dialog {
     background: var(--panel);
     color: var(--text);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: 14px;
     padding: 26px;
-    width: min(90vw, 420px);
+    width: min(92vw, 480px);
+    max-height: 90vh;
+    overflow-y: auto;
   }
   dialog::backdrop { background: rgba(0,0,0,0.65); }
-  dialog h2 {
-    margin: 0 0 4px;
-    font-family: "Space Grotesk", sans-serif;
-    font-size: 1.15rem;
-  }
-  dialog h3 {
-    margin: 18px 0 4px;
-    font-family: "Space Grotesk", sans-serif;
-    font-size: 0.92rem;
-    color: var(--text);
-  }
-  dialog hr.settings-sep {
-    border: none;
-    border-top: 1px solid var(--line);
-    margin: 18px 0 0;
-  }
-  dialog p.hint { margin: 0 0 16px; color: var(--text-dim); font-size: 0.85rem; }
-  .wallpaper-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin: 4px 0 14px;
-  }
+  dialog h2 { margin: 0 0 4px; font-family: "Space Grotesk", sans-serif; font-size: 1.15rem; }
+  dialog h3 { margin: 18px 0 4px; font-family: "Space Grotesk", sans-serif; font-size: 0.92rem; }
+  dialog hr.settings-sep { border: none; border-top: 1px solid var(--line); margin: 18px 0 0; }
+  dialog p.hint { margin: 0 0 8px; color: var(--text-dim); font-size: 0.8rem; line-height: 1.4; }
+  .wallpaper-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 14px; }
   .file-btn {
+    display: inline-block;
     padding: 9px 16px;
     border-radius: 8px;
     border: 1px solid var(--line);
     background: transparent;
-    color: var(--text);
+    color: var(--text) !important;
     cursor: pointer;
     font-size: 0.85rem;
-    font-family: inherit;
-    transition: border-color 0.15s ease, color 0.15s ease;
+    margin: 0 !important;
   }
-  .file-btn:hover, .file-btn:focus { color: #fff; border-color: #8b6bff; }
-  dialog input[type="range"] {
-    width: 100%;
-    margin-top: 6px;
-    accent-color: #8b6bff;
-  }
+  .file-btn:hover, .file-btn:focus { border-color: #8b6bff; }
   dialog label { display: block; margin: 10px 0 6px; font-size: 0.85rem; color: var(--text-dim); }
-  dialog input {
+  dialog input, dialog select {
     width: 100%;
     padding: 10px 12px;
     border-radius: 8px;
@@ -458,13 +611,11 @@
     font-size: 0.95rem;
     font-family: inherit;
   }
-  dialog input:focus { outline: none; border-color: #8b6bff; }
-  dialog .actions {
-    margin-top: 20px;
-    display: flex;
-    justify-content: flex-end;
-    gap: 10px;
-  }
+  dialog input[type="range"] { padding: 0; border: none; background: none; accent-color: #8b6bff; }
+  dialog input:focus, dialog select:focus { outline: none; border-color: #8b6bff; }
+  dialog label.check { display: flex; align-items: center; gap: 10px; color: var(--text); }
+  dialog label.check input { width: 18px; height: 18px; accent-color: #8b6bff; }
+  dialog .actions { margin-top: 20px; display: flex; justify-content: flex-end; gap: 10px; }
   dialog button {
     padding: 9px 18px;
     border-radius: 8px;
@@ -478,13 +629,15 @@
   dialog button.primary { background: #8b6bff; border-color: #8b6bff; color: #fff; }
 
   @media (prefers-reduced-motion: reduce) {
-    a.tile, button.tile { transition: none; }
+    a.tile, #focusGlow, .idle-inner { transition: none; }
+    .ambient i, .live::before { animation: none; }
   }
 </style>
 </head>
 <body>
 <div id="bgLayer" aria-hidden="true"></div>
 <div id="bgScrim" aria-hidden="true"></div>
+<div id="focusGlow" aria-hidden="true"></div>
 
 <header>
   <div class="title-block">
@@ -493,168 +646,203 @@
   </div>
   <div class="header-right">
     <div class="weather">
-      <span class="icon">🌙</span>
+      <span class="icon">🌡️</span>
       <div class="figures">
-        <span class="temp">10°</span>
+        <span class="temp">--°</span>
         <span class="place">Valence</span>
-        <span class="range">29° / 10° aujourd'hui</span>
+        <span class="range">Météo en chargement</span>
       </div>
     </div>
+    <div class="hours" id="hours"></div>
     <div class="clock" id="clockTime">00:00<span id="clockDate"></span></div>
   </div>
 </header>
 
 <main class="grid">
-  <a class="tile tile-lci" data-usage-id="lci" href="https://www.tf1info.fr/direct/">
+  <h2 class="row-label l1">Chaînes</h2>
+
+  <a class="tile tile-lci r1" data-usage-id="lci" data-domain="tf1info.fr" data-desc="Chaîne d'info en continu, en direct" href="https://www.tf1info.fr/direct/">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="9"/><line x1="12" y1="11" x2="12" y2="16.5"/><circle cx="12" cy="7.5" r="0.9" fill="currentColor" stroke="none"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">1</span>
+      <span class="tile-top"><span class="ch-num">1</span><span class="live">EN DIRECT</span></span>
       <span class="ch-name">LCI</span>
       <span class="ch-sub">Direct info</span>
     </span>
   </a>
 
-  <a class="tile tile-francetv" data-usage-id="francetv" href="https://www.france.tv">
+  <a class="tile tile-francetv r1" data-usage-id="francetv" data-domain="france.tv" data-desc="Replay et directs de France Télévisions" href="https://www.france.tv">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="5" width="18" height="13" rx="2"/><polygon points="10,9 15,11.5 10,14" fill="currentColor" stroke="none"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">2</span>
+      <span class="tile-top"><span class="ch-num">2</span></span>
       <span class="ch-name">France·tv</span>
       <span class="ch-sub">France Télévisions</span>
     </span>
   </a>
 
-  <a class="tile tile-arte" data-usage-id="arte" href="https://www.arte.tv/fr/direct/">
+  <a class="tile tile-arte r1" data-usage-id="arte" data-domain="arte.tv" data-desc="Chaîne culturelle européenne, en direct" href="https://www.arte.tv/fr/direct/">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M12 3l7 4v10l-7 4-7-4V7z"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">3</span>
+      <span class="tile-top"><span class="ch-num">3</span><span class="live">EN DIRECT</span></span>
       <span class="ch-name">Arte</span>
       <span class="ch-sub">Direct</span>
     </span>
   </a>
 
-  <a class="tile tile-franceinfo" data-usage-id="franceinfo" href="https://www.francetvinfo.fr/en-direct/tv.html">
+  <a class="tile tile-franceinfo r1" data-usage-id="franceinfo" data-domain="francetvinfo.fr" data-desc="Chaîne d'info du service public, en direct" href="https://www.francetvinfo.fr/en-direct/tv.html">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 5h16v10H9l-4 3.5V15H4z"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">4</span>
+      <span class="tile-top"><span class="ch-num">4</span><span class="live">EN DIRECT</span></span>
       <span class="ch-name">France Info</span>
       <span class="ch-sub">Chaîne en direct</span>
     </span>
   </a>
 
-  <a class="tile tile-youtube" data-usage-id="youtube" href="https://www.youtube.com">
+  <h2 class="row-label l2">Divertissement</h2>
+
+  <a class="tile tile-youtube" data-usage-id="youtube" data-desc="Vidéos, musique et abonnements" href="https://www.youtube.com">
+    <span class="ambient" aria-hidden="true"><i></i><i></i><i></i></span>
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <polygon points="8.5,5.5 19,12 8.5,18.5" fill="currentColor" stroke="none"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">5</span>
+      <span class="tile-top"><span class="ch-num">5</span></span>
       <span class="eyebrow">À la une</span>
       <span class="ch-name">YouTube</span>
       <span class="ch-sub">Vidéos</span>
     </span>
   </a>
 
-  <a class="tile tile-rmc" data-usage-id="rmc" href="https://rmcdecouverte.bfmtv.com/mediaplayer-direct/">
+  <a class="tile tile-rmc" data-usage-id="rmc" data-domain="rmcdecouverte.bfmtv.com" data-desc="Documentaires et découverte, en direct" href="https://rmcdecouverte.bfmtv.com/mediaplayer-direct/">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <circle cx="12" cy="12" r="9"/><polygon points="15,9 11,11 9,15 13,13" fill="currentColor" stroke="none"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">6</span>
+      <span class="tile-top"><span class="ch-num">6</span><span class="live">EN DIRECT</span></span>
       <span class="ch-name">RMC Découverte</span>
       <span class="ch-sub">Direct</span>
     </span>
   </a>
 
-  <a class="tile tile-jellyfin" data-usage-id="jellyfin" id="jellyfinTile" href="#">
+  <a class="tile tile-jellyfin" data-usage-id="jellyfin" data-desc="Films et séries de votre serveur" id="jellyfinTile" href="#">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 15c1.5-6 3-9 8-9s6.5 3 8 9c-2 1.5-5 2.5-8 2.5S6 16.5 4 15z"/><line x1="9" y1="17" x2="8" y2="20"/><line x1="15" y1="17" x2="16" y2="20"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">7</span>
+      <span class="tile-top"><span class="ch-num">7</span></span>
       <span class="ch-name">Jellyfin</span>
       <span class="ch-sub" id="jellyfinSub">Configurer l'adresse</span>
     </span>
   </a>
 
-  <a class="tile tile-bookmarks" data-usage-id="bookmarks" href="https://bencm0i.github.io/Sant-/bookmarks_pro.html">
+  <h2 class="row-label l3">Maison &amp; outils</h2>
+
+  <a class="tile tile-bookmarks r3" data-usage-id="bookmarks" data-desc="Vos marque-pages" href="https://bencm0i.github.io/Sant-/bookmarks_pro.html">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M6 4h12v16l-6-4-6 4z"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">8</span>
+      <span class="tile-top"><span class="ch-num">8</span></span>
       <span class="ch-name">Mon tableau</span>
       <span class="ch-sub">Marque-pages</span>
     </span>
   </a>
 
-  <a class="tile tile-guide" data-usage-id="guide" href="https://www.programme-tv.net">
+  <a class="tile tile-guide r3" data-usage-id="guide" data-domain="programme-tv.net" data-desc="Ce qui passe ce soir à la télé" href="https://www.programme-tv.net">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="8" y1="2.5" x2="8" y2="5.5"/><line x1="16" y1="2.5" x2="16" y2="5.5"/><circle cx="15.5" cy="15" r="2.5"/><line x1="15.5" y1="15" x2="15.5" y2="13.3"/><line x1="15.5" y1="15" x2="16.7" y2="15.5"/>
     </svg>
     <span class="tile-body">
-      <span class="ch-num">9</span>
+      <span class="tile-top"><span class="ch-num">9</span></span>
       <span class="ch-name">Programme TV</span>
       <span class="ch-sub">Grille des programmes</span>
     </span>
   </a>
 
-  <a class="tile tile-screensaver" data-usage-id="screensaver" href="https://bencm0i.github.io/Sant-/ecran_veille_valence.html">
+  <a class="tile tile-screensaver r3" data-usage-id="screensaver" data-desc="Écran de veille Valence" href="https://bencm0i.github.io/Sant-/ecran_veille_valence.html">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <rect x="3" y="4" width="18" height="12" rx="2"/><line x1="8" y1="20" x2="16" y2="20"/><line x1="12" y1="16" x2="12" y2="20"/><path d="M8 11l2.5-2.5L12 10l3-3" />
     </svg>
     <span class="tile-body">
-      <span class="ch-num">0</span>
+      <span class="tile-top"><span class="ch-num">0</span></span>
       <span class="ch-name">Écran de veille</span>
       <span class="ch-sub">Valence</span>
     </span>
   </a>
 
-  <a class="tile tile-ha" data-usage-id="ha" href="http://192.168.50.234:8123/lovelace/0">
+  <a class="tile tile-ha r3" data-usage-id="ha" data-desc="Domotique de la maison" id="haTile" href="http://192.168.50.234:8123/lovelace/0">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
       <path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/><line x1="10" y1="19" x2="10" y2="14" />
     </svg>
     <span class="tile-body">
-      <span class="ch-num" aria-hidden="true" style="visibility:hidden">·</span>
+      <span class="tile-top"><span class="ch-num" aria-hidden="true" style="visibility:hidden">·</span></span>
       <span class="ch-name">Home Assistant</span>
-      <span class="ch-sub">Domotique</span>
+      <span class="ch-sub" id="haSub">Domotique</span>
     </span>
   </a>
 </main>
 
 <footer>
-  <span>Flèches ou télécommande pour naviguer, validez pour lancer.</span>
-  <button class="settings-btn" id="openSettings" type="button">Configurer Jellyfin</button>
+  <div class="info" aria-live="polite">
+    <span class="info-dot"></span>
+    <span class="info-name" id="infoName">Lanceur TV</span>
+    <span class="info-desc" id="infoDesc">Flèches ou télécommande pour naviguer, validez pour lancer.</span>
+    <span class="info-sep" id="infoSep"></span>
+    <span class="info-stats" id="infoStats"></span>
+    <span class="info-keys" id="infoKeys"></span>
+  </div>
+  <button class="settings-btn" id="openSettings" type="button">Réglages</button>
 </footer>
+
+<div id="launchFx" aria-hidden="true"></div>
+<div id="nightShade" aria-hidden="true"></div>
+
+<div id="idle" aria-hidden="true">
+  <div class="idle-inner" id="idleInner">
+    <div class="idle-time" id="idleTime">00:00</div>
+    <div class="idle-date" id="idleDate"></div>
+    <div class="idle-weather" id="idleWeather"></div>
+    <div class="idle-hint">Appuyez sur une touche pour revenir</div>
+  </div>
+</div>
 
 <dialog id="settingsDialog">
   <h2>Réglages</h2>
 
-  <h3>Serveur Jellyfin</h3>
-  <p class="hint">Adresse locale de votre serveur</p>
-  <label for="jfUrl">URL</label>
+  <h3>Jellyfin</h3>
+  <label for="jfUrl">Adresse du serveur</label>
   <input id="jfUrl" type="text" placeholder="http://192.168.1.20:8096" autocomplete="off">
+  <label for="jfKey">Clé API (facultatif, pour « Reprendre la lecture »)</label>
+  <input id="jfKey" type="text" placeholder="Tableau de bord › Clés API" autocomplete="off">
+
+  <hr class="settings-sep">
+  <h3>Home Assistant</h3>
+  <p class="hint">Jeton d'accès longue durée (Profil › Sécurité) et entités à afficher sur la tuile.</p>
+  <label for="haToken">Jeton</label>
+  <input id="haToken" type="password" autocomplete="off">
+  <label for="haEntities">Entités (séparées par des virgules, 3 max)</label>
+  <input id="haEntities" type="text" placeholder="sensor.salon_temperature, light.salon" autocomplete="off">
 
   <hr class="settings-sep">
   <h3>Fond d'écran</h3>
-  <p class="hint">Une image en fond, sans gêner la lecture des vignettes et de leur graphique.</p>
   <div class="wallpaper-row">
     <label class="file-btn" for="wallpaperInput">Choisir une image</label>
     <input id="wallpaperInput" type="file" accept="image/*" style="display:none">
@@ -663,6 +851,18 @@
   <label for="dimRange">Assombrir le fond</label>
   <input id="dimRange" type="range" min="0" max="90" step="5" value="45">
 
+  <hr class="settings-sep">
+  <h3>Confort</h3>
+  <label class="check"><input id="nightAuto" type="checkbox" checked> Mode nuit automatique (22 h – 7 h)</label>
+  <label for="idleDelay">Économiseur d'écran</label>
+  <select id="idleDelay">
+    <option value="0">Désactivé</option>
+    <option value="2">Après 2 minutes</option>
+    <option value="5" selected>Après 5 minutes</option>
+    <option value="10">Après 10 minutes</option>
+    <option value="30">Après 30 minutes</option>
+  </select>
+
   <div class="actions">
     <button type="button" id="cancelBtn">Fermer</button>
     <button type="button" class="primary" id="saveBtn">Enregistrer</button>
@@ -670,27 +870,56 @@
 </dialog>
 
 <script>
+  // ---------- Stockage local (protégé) ----------
+  const store = {
+    get(k, d = '') { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+    set(k, v) { try { if (v === '' || v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+  };
+
+  const dialog = document.getElementById('settingsDialog');
+  const tiles = Array.from(document.querySelectorAll('a.tile'));
+
+  // ---------- Horloge ----------
   function tick() {
     const now = new Date();
-    document.getElementById('clockTime').firstChild.textContent =
-      now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-    document.getElementById('clockDate').textContent =
-      now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    const t = now.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+    const d = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+    document.getElementById('clockTime').firstChild.textContent = t;
+    document.getElementById('clockDate').textContent = d;
+    document.getElementById('idleTime').textContent = t;
+    document.getElementById('idleDate').textContent = d;
+    updateNight(now);
   }
-  tick();
-  setInterval(tick, 15000);
 
+  // ---------- Mode nuit ----------
+  function updateNight(now = new Date()) {
+    const h = now.getHours();
+    const auto = store.get('night-auto', '1') === '1';
+    document.body.classList.toggle('night', auto && (h >= 22 || h < 7));
+  }
+
+  // ---------- Logos des sites ----------
+  tiles.forEach(tile => {
+    const domain = tile.dataset.domain;
+    if (!domain) return;
+    const img = new Image();
+    img.alt = '';
+    img.className = 'tile-logo';
+    img.onload = () => {
+      // Le service renvoie un globe 16 px quand il n'a pas de logo : on garde alors l'icône.
+      if (img.naturalWidth < 32) return;
+      const svg = tile.querySelector('.tile-icon');
+      if (svg) svg.replaceWith(img);
+    };
+    img.src = 'https://www.google.com/s2/favicons?domain=' + encodeURIComponent(domain) + '&sz=64';
+  });
+
+  // ---------- Jellyfin ----------
   const jfTile = document.getElementById('jellyfinTile');
   const jfSub = document.getElementById('jellyfinSub');
-  const dialog = document.getElementById('settingsDialog');
-  const jfInput = document.getElementById('jfUrl');
 
-  function loadJellyfinUrl() {
-    try { return localStorage.getItem('jellyfin-url') || ''; }
-    catch (e) { return ''; }
-  }
-
-  function applyJellyfinUrl(url) {
+  function applyJellyfin() {
+    const url = store.get('jellyfin-url').replace(/\/+$/, '');
     if (url) {
       jfTile.href = url;
       jfSub.textContent = url.replace(/^https?:\/\//, '');
@@ -698,9 +927,31 @@
       jfTile.href = '#';
       jfSub.textContent = "Configurer l'adresse";
     }
+    const old = jfTile.querySelector('.tile-art');
+    if (old) old.remove();
+    if (url && store.get('jellyfin-key')) loadJellyfinResume(url, store.get('jellyfin-key'));
   }
 
-  applyJellyfinUrl(loadJellyfinUrl());
+  async function loadJellyfinResume(url, key) {
+    try {
+      const headers = { 'X-Emby-Token': key };
+      const users = await (await fetch(url + '/Users', { headers })).json();
+      const user = users.find(u => u.Policy && u.Policy.IsAdministrator) || users[0];
+      if (!user) return;
+      const res = await (await fetch(url + '/Users/' + user.Id + '/Items/Resume?Limit=1&MediaTypes=Video', { headers })).json();
+      const item = res.Items && res.Items[0];
+      if (!item) return;
+      const label = item.SeriesName ? item.SeriesName + ' · ' + item.Name : item.Name;
+      jfSub.textContent = 'Reprendre : ' + label;
+      jfTile.href = url + '/web/index.html#!/details?id=' + item.Id;
+      jfTile.dataset.desc = 'Reprendre « ' + label + ' »';
+      const art = document.createElement('span');
+      art.className = 'tile-art';
+      const imgId = item.Type === 'Episode' && item.SeriesId ? item.SeriesId : item.Id;
+      art.style.backgroundImage = 'url("' + url + '/Items/' + imgId + '/Images/Backdrop?maxWidth=600&api_key=' + encodeURIComponent(key) + '")';
+      jfTile.insertBefore(art, jfTile.firstChild);
+    } catch (e) { /* serveur injoignable : on garde l'affichage simple */ }
+  }
 
   jfTile.addEventListener('click', (e) => {
     if (!jfTile.getAttribute('href') || jfTile.getAttribute('href') === '#') {
@@ -709,65 +960,83 @@
     }
   });
 
+  // ---------- Home Assistant ----------
+  const haTile = document.getElementById('haTile');
+  const haSub = document.getElementById('haSub');
+
+  async function refreshHA() {
+    const token = store.get('ha-token');
+    const entities = store.get('ha-entities').split(',').map(s => s.trim()).filter(Boolean).slice(0, 3);
+    if (!token || !entities.length) { haSub.textContent = 'Domotique'; return; }
+    const origin = new URL(haTile.href).origin;
+    try {
+      const parts = await Promise.all(entities.map(async id => {
+        const r = await fetch(origin + '/api/states/' + id, { headers: { Authorization: 'Bearer ' + token } });
+        if (!r.ok) return null;
+        const s = await r.json();
+        const name = (s.attributes.friendly_name || id).replace(/ (temperature|température)$/i, '');
+        const unit = s.attributes.unit_of_measurement || '';
+        const num = parseFloat(s.state);
+        if (s.state === 'on') return name + ' allumé';
+        if (s.state === 'off') return name + ' éteint';
+        if (!isNaN(num) && /^-?[\d.]+$/.test(s.state)) return name + ' ' + (Math.round(num * 10) / 10).toString().replace('.', ',') + unit;
+        return name + ' ' + s.state;
+      }));
+      const txt = parts.filter(Boolean).join(' · ');
+      haSub.textContent = txt || 'Domotique';
+      haTile.dataset.desc = txt || 'Domotique de la maison';
+    } catch (e) { haSub.textContent = 'Domotique'; }
+  }
+
+  // ---------- Réglages ----------
+  const jfInput = document.getElementById('jfUrl');
+  const jfKeyInput = document.getElementById('jfKey');
+  const haTokenInput = document.getElementById('haToken');
+  const haEntInput = document.getElementById('haEntities');
+  const nightInput = document.getElementById('nightAuto');
+  const idleInput = document.getElementById('idleDelay');
+
   function openDialog() {
-    jfInput.value = loadJellyfinUrl();
+    jfInput.value = store.get('jellyfin-url');
+    jfKeyInput.value = store.get('jellyfin-key');
+    haTokenInput.value = store.get('ha-token');
+    haEntInput.value = store.get('ha-entities');
+    nightInput.checked = store.get('night-auto', '1') === '1';
+    idleInput.value = store.get('idle-delay', '5');
     dialog.showModal();
     jfInput.focus();
   }
-
   document.getElementById('openSettings').addEventListener('click', openDialog);
   document.getElementById('cancelBtn').addEventListener('click', () => dialog.close());
   document.getElementById('saveBtn').addEventListener('click', () => {
-    const url = jfInput.value.trim();
-    try {
-      if (url) localStorage.setItem('jellyfin-url', url);
-      else localStorage.removeItem('jellyfin-url');
-    } catch (e) {}
-    applyJellyfinUrl(url);
+    store.set('jellyfin-url', jfInput.value.trim());
+    store.set('jellyfin-key', jfKeyInput.value.trim());
+    store.set('ha-token', haTokenInput.value.trim());
+    store.set('ha-entities', haEntInput.value.trim());
+    store.set('night-auto', nightInput.checked ? '1' : '0');
+    store.set('idle-delay', idleInput.value);
+    applyJellyfin();
+    refreshHA();
+    updateNight();
+    resetIdle();
     dialog.close();
   });
 
-  document.querySelector('.tile').focus();
-
-  // Fond d'écran personnalisé (image stockée en local, redimensionnée pour
-  // rester légère) + assombrissement réglable pour garder une bonne lisibilité.
-  const WALLPAPER_KEY = 'wallpaper-url';
-  const WALLPAPER_DIM_KEY = 'wallpaper-dim';
+  // ---------- Fond d'écran ----------
   const bgLayer = document.getElementById('bgLayer');
   const wallpaperInput = document.getElementById('wallpaperInput');
-  const removeWallpaperBtn = document.getElementById('removeWallpaperBtn');
   const dimRange = document.getElementById('dimRange');
 
-  function loadWallpaper() {
-    try { return localStorage.getItem(WALLPAPER_KEY) || ''; }
-    catch (e) { return ''; }
-  }
-  function loadDim() {
-    try {
-      const v = localStorage.getItem(WALLPAPER_DIM_KEY);
-      return v !== null ? Number(v) : 45;
-    } catch (e) { return 45; }
-  }
   function applyWallpaper(url) {
-    if (url) {
-      bgLayer.style.backgroundImage = 'url("' + url + '")';
-      document.body.classList.add('has-wallpaper');
-    } else {
-      bgLayer.style.backgroundImage = 'none';
-      document.body.classList.remove('has-wallpaper');
-    }
+    bgLayer.style.backgroundImage = url ? 'url("' + url + '")' : 'none';
+    document.body.classList.toggle('has-wallpaper', !!url);
   }
-  function applyDim(value) {
-    document.documentElement.style.setProperty('--bg-dim', (value / 100));
-  }
+  function applyDim(v) { document.documentElement.style.setProperty('--bg-dim', v / 100); }
 
-  applyWallpaper(loadWallpaper());
-  const initialDim = loadDim();
-  dimRange.value = initialDim;
-  applyDim(initialDim);
+  applyWallpaper(store.get('wallpaper-url'));
+  dimRange.value = Number(store.get('wallpaper-dim', '45'));
+  applyDim(dimRange.value);
 
-  // Redimensionne l'image côté client avant stockage pour rester sous les
-  // limites de localStorage, quelle que soit la taille du fichier d'origine.
   function resizeImageFile(file, maxW, quality) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
@@ -775,12 +1044,10 @@
         const img = new Image();
         img.onload = () => {
           const scale = Math.min(1, maxW / img.width);
-          const w = Math.max(1, Math.round(img.width * scale));
-          const h = Math.max(1, Math.round(img.height * scale));
           const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
           resolve(canvas.toDataURL('image/jpeg', quality));
         };
         img.onerror = () => reject(new Error('image'));
@@ -790,18 +1057,13 @@
       reader.readAsDataURL(file);
     });
   }
-
   wallpaperInput.addEventListener('change', async () => {
     const file = wallpaperInput.files && wallpaperInput.files[0];
     if (!file) return;
     try {
       const dataUrl = await resizeImageFile(file, 1920, 0.82);
-      try {
-        localStorage.setItem(WALLPAPER_KEY, dataUrl);
-      } catch (e) {
-        alert("Image trop volumineuse pour être enregistrée. Essayez une image plus légère.");
-        return;
-      }
+      try { localStorage.setItem('wallpaper-url', dataUrl); }
+      catch (e) { alert("Image trop volumineuse pour être enregistrée. Essayez une image plus légère."); return; }
       applyWallpaper(dataUrl);
     } catch (e) {
       alert("Impossible de charger cette image.");
@@ -809,32 +1071,22 @@
       wallpaperInput.value = '';
     }
   });
-
-  removeWallpaperBtn.addEventListener('click', () => {
-    try { localStorage.removeItem(WALLPAPER_KEY); } catch (e) {}
+  document.getElementById('removeWallpaperBtn').addEventListener('click', () => {
+    store.set('wallpaper-url', '');
     applyWallpaper('');
   });
-
   dimRange.addEventListener('input', () => {
     applyDim(dimRange.value);
-    try { localStorage.setItem(WALLPAPER_DIM_KEY, dimRange.value); } catch (e) {}
+    store.set('wallpaper-dim', dimRange.value);
   });
 
-  // Graphique d'usage en fond de chaque tuile (basé sur les clics réels, 14 derniers jours)
+  // ---------- Graphique d'usage (14 derniers jours) ----------
   const USAGE_KEY = 'tile-usage-v1';
   const USAGE_DAYS = 14;
-
-  function todayStr() {
-    return new Date().toISOString().slice(0, 10);
-  }
-  function loadUsage() {
-    try { return JSON.parse(localStorage.getItem(USAGE_KEY)) || {}; }
-    catch (e) { return {}; }
-  }
-  function saveUsage(data) {
-    try { localStorage.setItem(USAGE_KEY, JSON.stringify(data)); }
-    catch (e) {}
-  }
+  const USAGE_SCALE = 8;
+  function todayStr() { return new Date().toISOString().slice(0, 10); }
+  function loadUsage() { try { return JSON.parse(localStorage.getItem(USAGE_KEY)) || {}; } catch (e) { return {}; } }
+  function saveUsage(data) { try { localStorage.setItem(USAGE_KEY, JSON.stringify(data)); } catch (e) {} }
   function rollEntry(entry) {
     const today = todayStr();
     if (entry.lastDate !== today) {
@@ -850,9 +1102,6 @@
     if (!data[id]) data[id] = { counts: new Array(USAGE_DAYS).fill(0), lastDate: todayStr() };
     return rollEntry(data[id]);
   }
-  // Échelle fixe : nombre de clics dans une même journée correspondant à une barre pleine.
-  // Avec un max "relatif au jour le plus actif", 1 seul clic devenait automatiquement 100%.
-  const USAGE_SCALE = 8;
   function renderUsageBg(tile, counts) {
     let bg = tile.querySelector('.usage-bg');
     if (!bg) {
@@ -867,15 +1116,10 @@
   }
   function renderAllUsage() {
     const data = loadUsage();
-    document.querySelectorAll('.tile[data-usage-id]').forEach(tile => {
-      const id = tile.dataset.usageId;
-      const entry = ensureEntry(data, id);
-      renderUsageBg(tile, entry.counts);
-    });
+    tiles.forEach(tile => renderUsageBg(tile, ensureEntry(data, tile.dataset.usageId).counts));
     saveUsage(data);
   }
   function recordUsage(id) {
-    if (!id) return;
     const data = loadUsage();
     const entry = ensureEntry(data, id);
     entry.counts[entry.counts.length - 1] += 1;
@@ -883,88 +1127,178 @@
     const tile = document.querySelector('.tile[data-usage-id="' + id + '"]');
     if (tile) renderUsageBg(tile, entry.counts);
   }
+  function usageTotal(id) {
+    const e = loadUsage()[id];
+    return e ? e.counts.reduce((a, b) => a + b, 0) : 0;
+  }
 
-  document.querySelectorAll('.tile[data-usage-id]').forEach(tile => {
-    tile.addEventListener('click', () => recordUsage(tile.dataset.usageId));
+  // ---------- Bandeau d'info + halo qui suit la sélection ----------
+  const glow = document.getElementById('focusGlow');
+  const infoName = document.getElementById('infoName');
+  const infoDesc = document.getElementById('infoDesc');
+  const infoSep = document.getElementById('infoSep');
+  const infoStats = document.getElementById('infoStats');
+  const infoKeys = document.getElementById('infoKeys');
+
+  function onTileFocus(tile) {
+    const accent = getComputedStyle(tile).getPropertyValue('--accent').trim() || '#8b6bff';
+    const r = tile.getBoundingClientRect();
+    document.documentElement.style.setProperty('--focus-c', accent);
+    glow.style.setProperty('--fx', (r.left + r.width / 2) + 'px');
+    glow.style.setProperty('--fy', (r.top + r.height / 2) + 'px');
+
+    infoName.textContent = tile.querySelector('.ch-name').textContent;
+    infoDesc.textContent = tile.dataset.desc || '';
+    const n = usageTotal(tile.dataset.usageId);
+    infoSep.textContent = '·';
+    infoStats.textContent = n === 0 ? 'Pas encore lancé ces 14 jours'
+      : 'Lancé ' + n + ' fois ces 14 jours';
+    const num = tile.querySelector('.ch-num');
+    const key = num && num.style.visibility !== 'hidden' ? num.textContent : '';
+    infoKeys.innerHTML = '<kbd>OK</kbd> pour lancer' + (key ? ' · touche <kbd>' + key + '</kbd>' : '');
+  }
+  tiles.forEach(tile => {
+    tile.addEventListener('focus', () => onTileFocus(tile));
+    tile.addEventListener('mouseenter', () => tile.focus({ preventScroll: true }));
   });
 
-  renderAllUsage();
+  // ---------- Lancement : comptage + animation ----------
+  const launchFx = document.getElementById('launchFx');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let launching = false;
 
-  // Pointeur télécommande : le bouton "clic gauche" émule un clic à la
-  // position physique du curseur système, qui ne correspond pas forcément
-  // à la tuile mise en focus via les flèches directionnelles (le focus
-  // logique se déplace, mais le curseur réel reste où il était). Si le
-  // clic tombe en dehors de toute tuile alors qu'une tuile a le focus,
-  // on active cette tuile à la place.
+  tiles.forEach(tile => {
+    tile.addEventListener('click', (e) => {
+      if (e.defaultPrevented) return;              // ex. Jellyfin non configuré
+      const href = tile.getAttribute('href');
+      if (!href || href === '#') return;
+      recordUsage(tile.dataset.usageId);
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+      e.preventDefault();
+      if (launching) return;
+      launching = true;
+      if (reduceMotion) { location.href = tile.href; return; }
+      const r = tile.getBoundingClientRect();
+      const accent = getComputedStyle(tile).getPropertyValue('--accent').trim();
+      launchFx.className = '';
+      Object.assign(launchFx.style, {
+        left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px',
+        right: 'auto', bottom: 'auto', background: accent
+      });
+      tile.classList.add('launch-src');
+      document.querySelector('.grid').classList.add('launching');
+      requestAnimationFrame(() => requestAnimationFrame(() => launchFx.classList.add('go')));
+      setTimeout(() => { location.href = tile.href; }, 380);
+    });
+  });
+
+  // Au retour sur la page (bouton Retour), on remet tout en état
+  window.addEventListener('pageshow', () => {
+    launching = false;
+    launchFx.className = '';
+    document.querySelector('.grid').classList.remove('launching');
+    tiles.forEach(t => t.classList.remove('launch-src'));
+  });
+
+  // Pointeur télécommande : un clic hors tuile active la tuile sélectionnée
   document.addEventListener('click', (e) => {
-    if (e.target.closest('.tile')) return;
+    if (dialog.open || e.target.closest('.tile') || e.target.closest('button, input, select, label')) return;
     const active = document.activeElement;
-    if (active && active.classList.contains('tile')) {
-      active.click();
-    }
+    if (active && active.classList.contains('tile')) active.click();
   }, true);
 
-  // Météo en direct (Valence, France) via Open-Meteo, sans clé requise
+  // ---------- Météo (Open-Meteo, sans clé) ----------
   const WMO_ICONS = {
-    0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️',
-    45: '🌫️', 48: '🌫️',
-    51: '🌦️', 53: '🌦️', 55: '🌦️',
-    61: '🌧️', 63: '🌧️', 65: '🌧️',
-    71: '🌨️', 73: '🌨️', 75: '🌨️',
-    80: '🌦️', 81: '🌧️', 82: '⛈️',
+    0: '☀️', 1: '🌤️', 2: '⛅', 3: '☁️', 45: '🌫️', 48: '🌫️',
+    51: '🌦️', 53: '🌦️', 55: '🌦️', 61: '🌧️', 63: '🌧️', 65: '🌧️',
+    71: '🌨️', 73: '🌨️', 75: '🌨️', 80: '🌦️', 81: '🌧️', 82: '⛈️',
     95: '⛈️', 96: '⛈️', 99: '⛈️'
   };
   const WMO_ICONS_NIGHT = { 0: '🌙', 1: '🌙', 2: '☁️' };
+  const wIcon = (code, day) => (!day && WMO_ICONS_NIGHT[code]) ? WMO_ICONS_NIGHT[code] : (WMO_ICONS[code] || '🌡️');
 
   async function refreshWeather() {
     const url = 'https://api.open-meteo.com/v1/forecast'
       + '?latitude=44.9333&longitude=4.8924'
       + '&current=temperature_2m,weather_code,is_day'
+      + '&hourly=temperature_2m,weather_code,is_day&forecast_hours=12'
       + '&daily=temperature_2m_max,temperature_2m_min'
       + '&timezone=Europe%2FParis';
     try {
       const res = await fetch(url);
       if (!res.ok) throw new Error('reseau');
       const data = await res.json();
-      const cur = data.current;
-      const day = data.daily;
-      const isDay = cur.is_day === 1;
-      const icon = (!isDay && WMO_ICONS_NIGHT[cur.weather_code])
-        ? WMO_ICONS_NIGHT[cur.weather_code]
-        : (WMO_ICONS[cur.weather_code] || '🌡️');
-
+      const cur = data.current, day = data.daily, hr = data.hourly;
+      const icon = wIcon(cur.weather_code, cur.is_day === 1);
+      const temp = Math.round(cur.temperature_2m) + '°';
       document.querySelector('.weather .icon').textContent = icon;
-      document.querySelector('.weather .temp').textContent = Math.round(cur.temperature_2m) + '°';
+      document.querySelector('.weather .temp').textContent = temp;
       document.querySelector('.weather .range').textContent =
         Math.round(day.temperature_2m_max[0]) + '° / ' + Math.round(day.temperature_2m_min[0]) + '° aujourd\'hui';
-    } catch (e) {
-      // pas de connexion : on garde le dernier affichage
+      document.getElementById('idleWeather').textContent = icon + '  ' + temp + '  Valence';
+
+      // Prochaines heures : toutes les 2 h, 4 créneaux
+      const start = hr.time.findIndex(t => t > cur.time);
+      const out = [];
+      for (let i = start + 1; i < hr.time.length && out.length < 4; i += 2) {
+        if (i < 0) continue;
+        out.push('<div class="hour"><span>' + hr.time[i].slice(11, 13) + ' h</span>'
+          + '<span class="h-icon">' + wIcon(hr.weather_code[i], hr.is_day[i] === 1) + '</span>'
+          + '<span class="h-temp">' + Math.round(hr.temperature_2m[i]) + '°</span></div>');
+      }
+      document.getElementById('hours').innerHTML = out.join('');
+    } catch (e) { /* pas de connexion : on garde le dernier affichage */ }
+  }
+
+  // ---------- Économiseur d'écran intégré ----------
+  const idleEl = document.getElementById('idle');
+  const idleInner = document.getElementById('idleInner');
+  let idleTimer = null, driftTimer = null, wokeAt = 0;
+
+  function showIdle() {
+    if (dialog.open) { resetIdle(); return; }
+    idleEl.classList.add('on');
+    drift();
+    driftTimer = setInterval(drift, 30000);
+  }
+  function drift() {
+    // Déplacement lent pour éviter le marquage de l'écran
+    const x = (Math.random() * 30 - 15).toFixed(1), y = (Math.random() * 24 - 12).toFixed(1);
+    idleInner.style.transform = 'translate(' + x + 'vw,' + y + 'vh)';
+  }
+  function resetIdle() {
+    clearTimeout(idleTimer);
+    const min = Number(store.get('idle-delay', '5'));
+    if (min > 0) idleTimer = setTimeout(showIdle, min * 60000);
+  }
+  function wake(e) {
+    // Le clic qui suit l'appui de réveil est aussi ignoré
+    if (e.type === 'click' && Date.now() - wokeAt < 600) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    if (idleEl.classList.contains('on')) {
+      wokeAt = Date.now();
+      idleEl.classList.remove('on');
+      clearInterval(driftTimer);
+      // La touche qui réveille l'écran ne lance rien
+      if (e.type === 'keydown' || e.type === 'click' || e.type === 'pointerdown') {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }
     }
+    resetIdle();
   }
+  ['keydown', 'pointerdown', 'click', 'wheel', 'touchstart'].forEach(t => window.addEventListener(t, wake, true));
+  window.addEventListener('pointermove', () => { if (!idleEl.classList.contains('on')) resetIdle(); }, { passive: true });
 
-  refreshWeather();
-  setInterval(refreshWeather, 15 * 60 * 1000); // toutes les 15 minutes
-
-  // Navigation clavier (flèches) dans la grille de tuiles
-  function getColumnCount() {
-    const style = window.getComputedStyle(document.querySelector('.grid'));
-    return style.gridTemplateColumns.split(' ').filter(Boolean).length || 1;
-  }
-
+  // ---------- Navigation aux flèches (spatiale) ----------
   document.addEventListener('keydown', (e) => {
     if (dialog.open) return;
     const active = document.activeElement;
     if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
+    if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
 
-    const arrowKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
-    if (!arrowKeys.includes(e.key)) return;
-
-    const tiles = Array.from(document.querySelectorAll('.tile'));
     const current = tiles.includes(active) ? active : null;
     if (!current) { e.preventDefault(); tiles[0].focus(); return; }
 
-    // Navigation spatiale : on choisit la tuile la plus proche dans la
-    // direction demandée (gère la grande tuile YouTube 2x2).
     const r = current.getBoundingClientRect();
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
     let best = null, bestScore = Infinity;
@@ -977,35 +1311,37 @@
       else if (e.key === 'ArrowLeft') { main = r.left - b.right; cross = Math.abs(ty - cy); overlap = b.top < r.bottom && b.bottom > r.top; }
       else if (e.key === 'ArrowDown') { main = b.top - r.bottom; cross = Math.abs(tx - cx); overlap = b.left < r.right && b.right > r.left; }
       else { main = r.top - b.bottom; cross = Math.abs(tx - cx); overlap = b.left < r.right && b.right > r.left; }
-      if (main < -2) return;
+      if (main < -8) return;
       const score = main + cross * (overlap ? 0.3 : 2) + (overlap ? 0 : 1000);
       if (score < bestScore) { bestScore = score; best = t; }
     });
-
-    if (best) {
-      e.preventDefault();
-      best.focus();
-    }
+    if (best) { e.preventDefault(); best.focus(); }
   });
 
-  // Raccourcis clavier : 1-9 puis 0 pour lancer les tuiles dans l'ordre
+  // Raccourcis 1-9 puis 0 (ordre des tuiles)
   document.addEventListener('keydown', (e) => {
     if (dialog.open) return;
     const active = document.activeElement;
-    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA')) return;
-
-    const keyOrder = ['1','2','3','4','5','6','7','8','9','0'];
-    const idx = keyOrder.indexOf(e.key);
-    if (idx === -1) return;
-
-    const tiles = document.querySelectorAll('.tile');
-    const target = tiles[idx];
-    if (target) {
-      e.preventDefault();
-      target.focus();
-      target.click();
-    }
+    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) return;
+    const idx = ['1','2','3','4','5','6','7','8','9','0'].indexOf(e.key);
+    if (idx === -1 || !tiles[idx]) return;
+    e.preventDefault();
+    tiles[idx].focus();
+    tiles[idx].click();
   });
+
+  // ---------- Démarrage ----------
+  tick();
+  setInterval(tick, 15000);
+  applyJellyfin();
+  refreshHA();
+  setInterval(refreshHA, 60 * 1000);
+  renderAllUsage();
+  refreshWeather();
+  setInterval(refreshWeather, 15 * 60 * 1000);
+  resetIdle();
+  window.addEventListener('resize', () => { if (tiles.includes(document.activeElement)) onTileFocus(document.activeElement); });
+  tiles[0].focus();
 </script>
 
 </body>
