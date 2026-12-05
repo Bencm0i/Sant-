@@ -932,7 +932,7 @@
   <input id="plName" type="text" placeholder="Musique du soir" autocomplete="off">
   <label for="plUrl">Lien ou identifiant de la playlist</label>
   <input id="plUrl" type="text" placeholder="https://www.youtube.com/playlist?list=PL…" autocomplete="off">
-  <label class="check"><input id="plAuto" type="checkbox"> Lecture automatique (lecteur plein écran)</label>
+  <label class="check"><input id="plAuto" type="checkbox"> Lancer directement la lecture (1re vidéo)</label>
   <div class="actions" style="margin-top:10px;justify-content:flex-start"><button type="button" id="plAdd">Ajouter la playlist</button></div>
   <p class="hint" id="plMsg"></p>
 
@@ -988,8 +988,8 @@
   const PL_COLORS = ['#ff3b3b', '#ff7a3b', '#ff3b8a', '#c43bff'];
   function playlistUrl(c) {
     const id = encodeURIComponent(c.list);
-    return c.auto ? 'https://www.youtube.com/embed/videoseries?list=' + id + '&autoplay=1'
-                  : 'https://www.youtube.com/playlist?list=' + id;
+    // Lecture directe : /watch?list= démarre la 1re vidéo dans le vrai lecteur YouTube (pas d'intégration, donc pas d'erreur 153)
+    return (c.auto ? 'https://www.youtube.com/watch?list=' : 'https://www.youtube.com/playlist?list=') + id;
   }
   (function buildCustom() {
     let anchor = document.getElementById('jellyfinTile');
