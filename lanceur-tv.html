@@ -633,7 +633,7 @@
   }
 
   /* ================= Version « bulles » ================= */
-  :root { --base: clamp(96px, 12.2vh, 140px); }
+  :root { --base: calc(var(--fit, 1) * clamp(60px, 12.2vh, 140px)); }
   .grid { display: flex; flex-wrap: wrap; justify-content: center; align-content: center; align-items: flex-start;
           column-gap: clamp(18px, 2.6vw, 44px); row-gap: clamp(4px, 1vh, 12px); }
   .grid > .row-label { flex: 0 0 100%; margin: 1vh 0 0.4vh; }
@@ -684,6 +684,29 @@
   a.tile.has-error .orb { border-color: #ef3b4a; box-shadow: 0 0 0 2px #ef3b4a, 0 0 30px -6px #ef3b4a; }
   @media (max-width: 900px) { :root { --base: 118px; } .grid > a.tile.featured { --d: calc(var(--base) * 1.2); } }
   @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+
+  /* ---------- Mode compact (tient sans défilement) ---------- */
+  a.tile, .grid > a.tile, .grid > a.tile.featured, .grid > a.tile:not(.featured) { margin-bottom: var(--ovl, 0px); }
+  body.compact { padding-top: 1.2vh; padding-bottom: 0.8vh; }
+  body.compact header { margin-bottom: 0.4vh; padding-bottom: 0.6vh; }
+  body.compact .title-block h1 { font-size: 1.5rem; }
+  body.compact .title-block p, body.compact .hours { display: none; }
+  body.compact .weather .icon { font-size: 1.5rem; }
+  body.compact .clock { font-size: 1.5rem; }
+  body.compact .clock span { margin-top: 0; }
+  body.compact footer { margin-top: 0.4vh; padding-top: 0.8vh; }
+  body.compact .row-label { margin: 0; }
+  body.compact .ch-sub:not(:empty) { display: none; }
+  body.compact a.tile.has-error .ch-sub { display: -webkit-box; font-size: 0.7rem; }
+  body.compact .tile-body { padding-top: 6px; }
+  body.compact .ch-name { font-size: 0.9rem; }
+  body.compact .grid > a.tile.featured .ch-name { font-size: 1rem; }
+  body.compact.tight .row-label { height: 0; margin: 0; overflow: hidden; visibility: hidden; }
+  body.compact .grid { row-gap: 0; }
+  body.compact .orb .tile-icon, body.compact .orb .tile-logo { width: 42%; height: 42%; }
+  body.compact .orb .ch-num { top: 5%; min-width: 18px; height: 16px; font-size: 0.6rem; padding: 0 4px; }
+  body.compact .orb .live { font-size: 0; letter-spacing: 0; padding: 0; width: 16px; height: 16px; justify-content: center; border-radius: 50%; bottom: 8%; }
+  body.compact .orb .live::before { width: 7px; height: 7px; }
 
   /* ---------- Masquer / playlists / plein écran ---------- */
   .is-hidden { display: none !important; }
@@ -1210,6 +1233,24 @@
   function loadPins() {
     try { return JSON.parse(store.get('pinned-rows', '{}')) || {}; } catch (e) { return {}; }
   }
+  // Ajuste la taille des bulles (et le chevauchement) pour éviter tout défilement
+  function fitToScreen() {
+    const root = document.documentElement, b = document.body;
+    const set = (k, compact) => {
+      root.style.setProperty('--fit', k);
+      root.style.setProperty('--ovl', -Math.round((1 - k) * 70) + 'px');
+      b.classList.toggle('compact', compact);
+      b.classList.toggle('tight', compact && k < 0.8);
+    };
+    const fits = () => root.scrollHeight <= window.innerHeight + 1;
+    if (!window.matchMedia('(min-width: 901px)').matches) { set(1, false); return; }
+    set(1, false);
+    if (fits()) return;
+    for (let k = 1; k >= 0.4; k -= 0.05) { set(k, true); if (fits()) return; }
+  }
+  window.addEventListener('resize', fitToScreen);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitToScreen);
+
   function applyFeatured() {
     const wide = window.matchMedia('(min-width: 901px)').matches;
     const auto = store.get('auto-featured', '1') === '1';
@@ -1232,6 +1273,7 @@
         pin.title = pinned ? 'Retirer l\'étoile' : 'Mettre en avant';
       });
     });
+    fitToScreen();
   }
   function hideTile(tile) {
     const id = tile.dataset.usageId;
