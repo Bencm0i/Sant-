@@ -85,14 +85,18 @@
     flex-wrap: wrap;
     margin-bottom: 4vh;
     padding-bottom: 2vh;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
   }
   .title-block h1 {
     font-family: "Space Grotesk", "Inter", sans-serif;
     font-weight: 700;
     font-size: clamp(1.7rem, 3.2vw, 2.6rem);
     margin: 0;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
+    background: linear-gradient(90deg, #fff 30%, #b9a8ff 75%, #7cc4ff);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
   }
   .title-block p {
     margin: 6px 0 0;
@@ -155,42 +159,70 @@
 
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: clamp(12px, 1.6vw, 20px);
     flex: 1;
+    align-content: center;
+  }
+
+  /* YouTube : tuile 2x plus grande (2 colonnes x 2 lignes), au centre */
+  .grid > .tile-youtube {
+    grid-column: 2 / span 2;
+    grid-row: 2 / span 2;
+    height: auto;
+  }
+  .grid > .tile-screensaver { grid-column: 2; }
+  .grid > .tile-ha { grid-column: 3; }
+
+  /* Écrans étroits : 2 colonnes, YouTube en pleine largeur */
+  @media (max-width: 900px) {
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid > .tile-youtube { grid-column: 1 / span 2; grid-row: auto / span 2; }
+    .grid > .tile-screensaver, .grid > .tile-ha { grid-column: auto; }
   }
 
   a.tile, button.tile {
+    --tint: color-mix(in srgb, var(--accent, #666) 14%, transparent);
     position: relative;
     display: flex;
     align-items: stretch;
     height: clamp(120px, 16vh, 160px);
-    background: rgba(18,21,27,0.72);
-    backdrop-filter: blur(6px);
-    border: 1px solid var(--line);
-    border-radius: 10px;
+    background:
+      radial-gradient(120% 140% at 0% 0%, var(--tint), transparent 60%),
+      linear-gradient(160deg, rgba(24,28,36,0.82), rgba(12,14,19,0.82));
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 16px;
     text-decoration: none;
     color: var(--text);
     font-family: inherit;
     cursor: pointer;
     overflow: hidden;
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05), 0 10px 24px -14px rgba(0,0,0,0.7);
+    transition: transform 0.22s cubic-bezier(.2,.8,.2,1), box-shadow 0.22s ease, border-color 0.22s ease;
     outline: none;
   }
   a.tile:hover, a.tile:focus,
   button.tile:hover, button.tile:focus {
-    transform: translateY(-3px);
+    transform: translateY(-4px) scale(1.025);
     border-color: var(--accent, #666);
-    box-shadow: 0 0 0 1px var(--accent, #666), 0 16px 32px -10px rgba(0,0,0,0.6), 0 0 28px -6px var(--accent, transparent);
+    box-shadow:
+      0 0 0 2px var(--accent, #666),
+      0 22px 40px -16px rgba(0,0,0,0.8),
+      0 0 48px -8px color-mix(in srgb, var(--accent, #666) 70%, transparent);
     z-index: 2;
   }
   .bar {
-    width: 6px;
+    position: absolute;
+    left: 0; top: 18%; bottom: 18%;
+    width: 4px;
+    border-radius: 0 4px 4px 0;
     background: var(--accent, #444);
-    flex-shrink: 0;
-    position: relative;
+    box-shadow: 0 0 14px var(--accent, transparent);
     z-index: 1;
+    transition: top 0.22s ease, bottom 0.22s ease;
   }
+  a.tile:focus .bar, a.tile:hover .bar { top: 0; bottom: 0; border-radius: 0; }
   .usage-bg {
     position: absolute;
     inset: 0;
@@ -198,14 +230,16 @@
     display: flex;
     align-items: flex-end;
     gap: 3px;
-    padding: 0 10px 0 16px;
+    padding: 0 14px 0 18px;
     pointer-events: none;
+    -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+            mask-image: linear-gradient(to top, #000 0%, transparent 85%);
   }
   .usage-bg span {
     flex: 1;
-    background: var(--accent, #666);
-    opacity: 0.22;
-    border-radius: 2px 2px 0 0;
+    background: linear-gradient(to top, var(--accent, #666), transparent);
+    opacity: 0.35;
+    border-radius: 3px 3px 0 0;
     transition: height 0.4s ease;
   }
   .tile-body {
@@ -215,28 +249,39 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    padding: 16px 46px 16px 18px;
+    align-items: flex-start;
+    padding: 16px 60px 16px 22px;
     min-width: 0;
   }
+  .tile-body > * { max-width: 100%; }
   .ch-num {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 22px;
-    height: 20px;
-    padding: 0 5px;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 6px;
     font-family: "Space Grotesk", monospace;
+    font-weight: 700;
     font-size: 0.72rem;
     color: var(--text-dim);
-    border: 1px solid var(--line);
-    border-radius: 5px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 6px;
     letter-spacing: 0.02em;
+    transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease;
+  }
+  a.tile:focus .ch-num, a.tile:hover .ch-num {
+    color: #0b0d11;
+    background: var(--accent);
+    border-color: var(--accent);
   }
   .ch-name {
     font-family: "Space Grotesk", sans-serif;
     font-weight: 700;
-    font-size: clamp(1.15rem, 1.7vw, 1.4rem);
+    font-size: clamp(1.15rem, 1.7vw, 1.45rem);
     line-height: 1.15;
+    letter-spacing: -0.01em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -265,16 +310,63 @@
     position: absolute;
     top: 14px;
     right: 14px;
-    width: 26px;
-    height: 26px;
-    opacity: 0.5;
+    width: 38px;
+    height: 38px;
+    padding: 8px;
+    border-radius: 11px;
+    background: color-mix(in srgb, var(--accent, #fff) 15%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent, #fff) 25%, transparent);
     color: var(--accent, #fff);
-    transition: opacity 0.18s ease;
+    opacity: 0.85;
+    transition: opacity 0.2s ease, transform 0.2s ease;
     z-index: 1;
   }
   a.tile:hover .tile-icon, a.tile:focus .tile-icon {
-    opacity: 0.95;
+    opacity: 1;
+    transform: scale(1.08);
   }
+
+  /* Tuile vedette YouTube */
+  .tile-youtube {
+    --tint: color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+  .tile-youtube::after {
+    content: "";
+    position: absolute;
+    width: 70%; aspect-ratio: 1;
+    right: -18%; bottom: -45%;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--accent) 40%, transparent), transparent 65%);
+    pointer-events: none;
+    z-index: 0;
+  }
+  .tile-youtube .tile-body { padding: clamp(22px, 3vh, 34px) 140px clamp(22px, 3vh, 34px) clamp(26px, 2.4vw, 38px); }
+  .tile-youtube .ch-num { font-size: 0.85rem; min-width: 30px; height: 28px; border-radius: 8px; }
+  .tile-youtube .ch-name { font-size: clamp(2.4rem, 4.2vw, 3.6rem); line-height: 1; margin-top: auto; }
+  .tile-youtube .ch-sub { font-size: 1.05rem; margin-top: 10px; }
+  .tile-youtube .eyebrow {
+    margin-top: auto;
+    margin-bottom: 10px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  .tile-youtube .ch-name { margin-top: 0; }
+  .tile-youtube .tile-icon {
+    top: 50%; right: clamp(26px, 3vw, 44px);
+    width: clamp(76px, 7vw, 104px); height: clamp(76px, 7vw, 104px);
+    margin-top: calc(clamp(76px, 7vw, 104px) / -2);
+    padding: 22px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: none;
+    color: #fff;
+    opacity: 1;
+    box-shadow: 0 0 0 10px color-mix(in srgb, var(--accent) 18%, transparent), 0 14px 40px -6px color-mix(in srgb, var(--accent) 80%, transparent);
+  }
+  .tile-youtube .usage-bg { gap: 5px; padding: 0 20px 0 26px; }
 
   footer {
     margin-top: 3.5vh;
@@ -465,10 +557,11 @@
   <a class="tile tile-youtube" data-usage-id="youtube" href="https://www.youtube.com">
     <span class="bar"></span>
     <svg class="tile-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="2.5" y="6" width="19" height="12" rx="4"/><polygon points="10,9.5 15,12 10,14.5" fill="currentColor" stroke="none"/>
+      <polygon points="8.5,5.5 19,12 8.5,18.5" fill="currentColor" stroke="none"/>
     </svg>
     <span class="tile-body">
       <span class="ch-num">5</span>
+      <span class="eyebrow">À la une</span>
       <span class="ch-name">YouTube</span>
       <span class="ch-sub">Vidéos</span>
     </span>
@@ -540,6 +633,7 @@
       <path d="M4 11l8-7 8 7"/><path d="M6 10v9h12v-9"/><line x1="10" y1="19" x2="10" y2="14" />
     </svg>
     <span class="tile-body">
+      <span class="ch-num" aria-hidden="true" style="visibility:hidden">·</span>
       <span class="ch-name">Home Assistant</span>
       <span class="ch-sub">Domotique</span>
     </span>
@@ -867,20 +961,31 @@
     if (!arrowKeys.includes(e.key)) return;
 
     const tiles = Array.from(document.querySelectorAll('.tile'));
-    let idx = tiles.indexOf(active);
-    if (idx === -1) idx = 0;
+    const current = tiles.includes(active) ? active : null;
+    if (!current) { e.preventDefault(); tiles[0].focus(); return; }
 
-    const cols = getColumnCount();
-    let target = idx;
+    // Navigation spatiale : on choisit la tuile la plus proche dans la
+    // direction demandée (gère la grande tuile YouTube 2x2).
+    const r = current.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    let best = null, bestScore = Infinity;
+    tiles.forEach(t => {
+      if (t === current) return;
+      const b = t.getBoundingClientRect();
+      const tx = b.left + b.width / 2, ty = b.top + b.height / 2;
+      let main, cross, overlap;
+      if (e.key === 'ArrowRight') { main = b.left - r.right; cross = Math.abs(ty - cy); overlap = b.top < r.bottom && b.bottom > r.top; }
+      else if (e.key === 'ArrowLeft') { main = r.left - b.right; cross = Math.abs(ty - cy); overlap = b.top < r.bottom && b.bottom > r.top; }
+      else if (e.key === 'ArrowDown') { main = b.top - r.bottom; cross = Math.abs(tx - cx); overlap = b.left < r.right && b.right > r.left; }
+      else { main = r.top - b.bottom; cross = Math.abs(tx - cx); overlap = b.left < r.right && b.right > r.left; }
+      if (main < -2) return;
+      const score = main + cross * (overlap ? 0.3 : 2) + (overlap ? 0 : 1000);
+      if (score < bestScore) { bestScore = score; best = t; }
+    });
 
-    if (e.key === 'ArrowRight') target = idx + 1;
-    else if (e.key === 'ArrowLeft') target = idx - 1;
-    else if (e.key === 'ArrowDown') target = idx + cols;
-    else if (e.key === 'ArrowUp') target = idx - cols;
-
-    if (target >= 0 && target < tiles.length) {
+    if (best) {
       e.preventDefault();
-      tiles[target].focus();
+      best.focus();
     }
   });
 
