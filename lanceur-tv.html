@@ -928,8 +928,21 @@
   a.tile.yt-on .orb .tile-icon, a.tile.yt-on .orb .ch-num, a.tile.yt-on .orb .live { display: none; }
   a.tile.yt-on:hover .orb, a.tile.yt-on:focus .orb { scale: 1; }
   .yt-circ { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; background: #05060a; border-radius: 50%; }
-  .yt-frame { width: 87%; aspect-ratio: 16 / 9; background: #000; }
-  .yt-frame iframe, .yt-host { width: 100%; height: 100%; border: 0; display: block; }
+  .yt-frame { position: absolute; inset: 0; border-radius: 50%; overflow: hidden; background: #000; }
+  .yt-frame iframe, .yt-host { position: absolute; top: 0; left: 50%; translate: -50% 0; height: 100%; width: 177.78%; border: 0; display: block; }
+  .yt-ring { position: absolute; inset: 0; z-index: 7; border-radius: 50%; pointer-events: none;
+    background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), rgba(255,255,255,0.14) 0);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px)); }
+  .yt-ctrls { position: absolute; bottom: 8%; left: 50%; translate: -50% 0; z-index: 6; display: flex; align-items: center; gap: calc(var(--d) * 0.03);
+    opacity: 0; transition: opacity .2s; }
+  a.tile.yt-on:hover .yt-ctrls, a.tile.yt-on:focus .yt-ctrls, a.tile.yt-on:focus-within .yt-ctrls { opacity: 1; }
+  @media (hover: none) { .yt-ctrls { opacity: 1; } }
+  .yt-b { --b: clamp(28px, calc(var(--d) * 0.1), 46px); width: var(--b); height: var(--b); padding: 0; border-radius: 50%; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; background: rgba(10,12,18,0.82); border: 1px solid rgba(255,255,255,0.4); color: #fff; }
+  .yt-b.main { --b: clamp(34px, calc(var(--d) * 0.13), 56px); background: var(--accent); border-color: var(--accent); color: #10060a; }
+  .yt-b svg { width: 52%; height: 52%; display: block; }
+  .yt-b:hover { border-color: #fff; }
   .yt-x { position: absolute; top: 3%; left: 50%; translate: -50% 0; z-index: 6; width: 9%; min-width: 26px; aspect-ratio: 1; padding: 0;
     display: flex; align-items: center; justify-content: center; border-radius: 50%; cursor: pointer; font-size: 0.8rem;
     background: rgba(10,12,18,0.9); border: 1px solid rgba(255,255,255,0.4); color: #fff; }
@@ -1431,7 +1444,7 @@
   })();
 
   // ---------- Version (à incrémenter à chaque livraison) ----------
-  const APP_VERSION = '1.2.0';   // 1.2.0 : vidéo incrustée dans la bulle (ronde, agrandie) ; 1.1.2 : correctif badge version ; 1.1.1 : lecteur incrusté via API (saute les vidéos non intégrables) ; 1.1.0 : lecteur YouTube incrusté, nouvelle icône
+  const APP_VERSION = '1.3.0';   // 1.3.0 : vidéo ronde plein disque, boutons et anneau de progression ; 1.2.1 : message d'erreur avec code ; 1.2.0 : vidéo incrustée dans la bulle (ronde, agrandie) ; 1.1.2 : correctif badge version ; 1.1.1 : lecteur incrusté via API (saute les vidéos non intégrables) ; 1.1.0 : lecteur YouTube incrusté, nouvelle icône
   const verEl = document.createElement('div');
   verEl.id = 'appVersion'; verEl.setAttribute('aria-hidden', 'true'); verEl.textContent = 'v' + APP_VERSION;
   document.body.appendChild(verEl);
@@ -1439,7 +1452,7 @@
 
   // ---------- Lecteur YouTube incrusté dans la bulle : la bulle playlist grandit et joue la vidéo (API IFrame) ----------
   (function ytEmbed() {
-    let cur = null, player = null, apiPromise = null, errCount = 0, errTimer = 0;
+    let cur = null, player = null, apiPromise = null, errCount = 0, errTimer = 0, tick = 0;
     function loadApi() {
       if (window.YT && YT.Player) return Promise.resolve();
       if (apiPromise) return apiPromise;
@@ -1464,7 +1477,7 @@
       m.append(p, l);
     }
     function closeYt() {
-      clearTimeout(errTimer);
+      clearTimeout(errTimer); clearInterval(tick);
       if (player) { try { player.destroy(); } catch (_) {} player = null; }
       if (cur) {
         const c = cur; cur = null;
@@ -1479,26 +1492,36 @@
     async function playList(tile) {
       errCount = 0; cur = tile;
       const circ = document.createElement('div'); circ.className = 'yt-circ';
-      circ.innerHTML = '<div class="yt-frame"><div class="yt-host"></div></div>'
+      circ.innerHTML = '<div class="yt-frame"><div class="yt-host"></div></div><div class="yt-ring"></div>'
+        + '<div class="yt-ctrls">'
+        + '<button type="button" class="yt-b" data-act="prev" aria-label="Précédent"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>'
+        + '<button type="button" class="yt-b main" data-act="toggle" aria-label="Lecture / pause"><svg viewBox="0 0 24 24"><path class="yt-ic" fill="currentColor" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg></button>'
+        + '<button type="button" class="yt-b" data-act="next" aria-label="Suivant"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button></div>'
         + '<button type="button" class="yt-x" title="Fermer (Échap)" aria-label="Fermer le lecteur">✕</button>';
       tile.querySelector('.orb').appendChild(circ);
       tile.classList.add('yt-on');
       layoutBubbles();
       try { await loadApi(); } catch (_) { showMsg('Le lecteur YouTube est injoignable.'); return; }
       if (cur !== tile) return;
+      clearInterval(tick);
+      tick = setInterval(() => {
+        try { const d = player.getDuration(); if (d > 0) circ.style.setProperty('--p', (player.getCurrentTime() / d * 100).toFixed(1)); } catch (_) {}
+      }, 500);
       player = new YT.Player(circ.querySelector('.yt-host'), {
         host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%',
-        playerVars: { listType: 'playlist', list: tile.dataset.ytList, autoplay: 1, rel: 0, playsinline: 1 },
+        playerVars: { listType: 'playlist', list: tile.dataset.ytList, autoplay: 1, rel: 0, playsinline: 1, controls: 0, fs: 0, modestbranding: 1, iv_load_policy: 3 },
         events: {
-          onStateChange: (e) => { if (e.data === 1) { errCount = 0; clearTimeout(errTimer); const m = circ.querySelector('.yt-msg'); if (m) m.remove(); } },
+          onStateChange: (e) => { const ic = circ.querySelector('.yt-ic'); if (ic) ic.setAttribute('d', e.data === 1 ? 'M6 5h4v14H6zM14 5h4v14h-4z' : 'M8 5v14l11-7z'); if (e.data === 1) { errCount = 0; clearTimeout(errTimer); const m = circ.querySelector('.yt-msg'); if (m) m.remove(); } },
           onError: (e) => {
             errCount++;
             clearTimeout(errTimer);
+            const why = (c) => c === 101 || c === 150 ? 'le propriétaire des vidéos interdit la lecture hors de YouTube'
+              : c === 100 ? 'vidéo supprimée ou privée' : c === 2 ? 'identifiant de playlist invalide' : 'erreur du lecteur';
             // 100 introuvable/privée, 101 et 150 intégration interdite : vidéo suivante de la playlist
             if ([100, 101, 150].includes(e.data) && errCount <= 8) {
               try { player.nextVideo(); } catch (_) {}
-              errTimer = setTimeout(() => showMsg('Aucune vidéo de cette playlist ne peut être lue ici (intégration interdite ou playlist privée).'), 7000);
-            } else showMsg('Cette playlist ne peut pas être lue ici.');
+              errTimer = setTimeout(() => showMsg('Lecture impossible ici : ' + why(e.data) + ' (code ' + e.data + ').'), 7000);
+            } else showMsg('Lecture impossible ici : ' + why(e.data) + ' (code ' + e.data + ').');
           }
         }
       });
@@ -1507,6 +1530,16 @@
       if (editing) return;
       const a = e.target.closest && e.target.closest('a.tile[data-yt-list]');
       if (!a) return;
+      const yb = e.target.closest('.yt-b');
+      if (yb) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        if (player) try {
+          if (yb.dataset.act === 'prev') player.previousVideo();
+          else if (yb.dataset.act === 'next') player.nextVideo();
+          else if (player.getPlayerState() === 1) player.pauseVideo(); else player.playVideo();
+        } catch (_) {}
+        return;
+      }
       if (e.target.closest('.yt-x')) { e.preventDefault(); e.stopImmediatePropagation(); closeYt(); return; }
       if (e.target.closest('.yt-msg a')) { e.stopImmediatePropagation(); return; }   // lien « Ouvrir sur YouTube »
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
