@@ -391,6 +391,15 @@ canvas#c.mode-balloon{ cursor:crosshair; }
 .b-del:hover:not(:disabled){ color:var(--warn); background:#2a1a1a; }
 .b-del:disabled{ opacity:.25; cursor:not-allowed; }
 .b-color:focus-visible, .b-name:focus-visible, .b-del:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+/* ---------- Références multiples ---------- */
+canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
+.r-row{ display:flex; align-items:center; gap:6px; padding:5px 7px; border:1px solid var(--line); border-radius:8px; margin-bottom:5px; background:#0a1620; font-family:var(--mono); font-size:12px; }
+.r-row input[type=number]{ width:72px; padding:3px 5px; border:1px solid var(--line); border-radius:5px; background:#0a1620; color:var(--ink); font-family:var(--mono); font-size:12px; }
+.r-row input[type=checkbox]{ accent-color:var(--accent); }
+.r-row .r-err{ flex:1; text-align:right; }
+.r-row.off{ opacity:.5; }
+.r-tip{ font-size:11.5px; color:var(--ink-dim); line-height:1.5; margin:0 0 10px; }
 </style>
 </head>
 <body>
@@ -425,11 +434,8 @@ canvas#c.mode-balloon{ cursor:crosshair; }
     </div>
 
     <div class="section">
-      <h2><span class="num">2</span>Étalonnage</h2>
-      <button class="btn" id="calibBtn" disabled title="Tracer la cote connue (C)">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20L20 4M15 4h5v5M9 20H4v-5"/></svg>
-        Tracer la cote connue<span class="kbd" style="margin-left:auto;">C</span>
-      </button>
+      <h2><span class="num">2</span>Étalonnage (références)</h2>
+      <p class="r-tip">Précision maximale : posez un <b>rectangle de référence</b> (feuille A4 = 210 × 297 mm…) dans le plan mesuré, puis ajoutez des cotes et angles de contrôle.</p>
       <div class="row2">
         <div class="field">
           <label>Longueur réelle</label>
@@ -438,15 +444,37 @@ canvas#c.mode-balloon{ cursor:crosshair; }
         <div class="field">
           <label>Unité</label>
           <select id="unit" disabled>
-            <option value="mm">mm</option>
-            <option value="cm" selected>cm</option>
+            <option value="mm" selected>mm</option>
+            <option value="cm">cm</option>
             <option value="m">m</option>
             <option value="in">in</option>
           </select>
         </div>
       </div>
-      <div class="calib-status" id="calibStatus">Non étalonné — chargez une photo puis tracez un segment sur une cote connue.</div>
-      <button class="btn" id="calibApplyAllBtn" disabled title="Copier cette échelle vers toutes les autres photos de la session" style="margin-top:8px;">⇉ Appliquer à toutes les photos</button>
+      <button class="btn" id="calibBtn" disabled title="Ajouter une cote de référence (C)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20L20 4M15 4h5v5M9 20H4v-5"/></svg>
+        Ajouter une cote de référence<span class="kbd" style="margin-left:auto;">C</span>
+      </button>
+      <div class="row2">
+        <div class="field" style="flex:0 0 78px;"><label>Angle (°)</label><input type="number" id="realAng" value="90" step="any" disabled></div>
+        <button class="btn" id="angBtn" disabled title="Angle de référence : sommet, puis 2 points (A)" style="flex:1;align-self:flex-end;">∠ Angle de réf.<span class="kbd" style="margin-left:auto;">A</span></button>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Rect. largeur</label><input type="number" id="quadW" step="any" placeholder="210" disabled></div>
+        <div class="field"><label>Rect. hauteur</label><input type="number" id="quadH" step="any" placeholder="297" disabled></div>
+      </div>
+      <button class="btn" id="quadBtn" disabled title="4 coins d'un rectangle connu : haut-gauche, haut-droit, bas-droit, bas-gauche (Q)">▭ Rectangle de réf. (perspective)<span class="kbd" style="margin-left:auto;">Q</span></button>
+      <div class="field"><label>Méthode de correction</label>
+        <select id="calMode" disabled>
+          <option value="auto" selected>Auto (meilleure disponible)</option>
+          <option value="iso">Échelle simple (moyenne)</option>
+          <option value="affine">Affine (X/Y + angles)</option>
+          <option value="persp">Perspective (rectangle)</option>
+        </select>
+      </div>
+      <div id="refList"></div>
+      <div class="calib-status" id="calibStatus">Non étalonné — ajoutez une cote de référence (distance connue sur la photo).</div>
+      <button class="btn" id="calibApplyAllBtn" disabled title="Copier ces références vers toutes les autres photos de la session (même cadrage)" style="margin-top:8px;">⇉ Appliquer à toutes les photos</button>
     </div>
 
     <div class="section">
@@ -585,7 +613,7 @@ canvas#c.mode-balloon{ cursor:crosshair; }
         <div><span class="kbd">V</span> Verticale</div>
         <div><span class="kbd">L</span> Libre</div>
         <div><span class="kbd">P</span> / maintenir <span class="kbd">Espace</span> Pan</div>
-        <div><span class="kbd">C</span> Étalonnage</div>
+        <div><span class="kbd">C</span> Cote de référence • <span class="kbd">A</span> Angle de référence • <span class="kbd">Q</span> Rectangle de référence (perspective)</div>
         <div><span class="kbd">M</span> Commentaire</div>
         <div><span class="kbd">S</span> Surligneur</div>
         <div><span class="kbd">G</span> Gomme</div>
@@ -630,6 +658,12 @@ canvas#c.mode-balloon{ cursor:crosshair; }
   const commentBtn = document.getElementById('commentBtn');
   const modeBtns = { h: document.getElementById('modeH'), v: document.getElementById('modeV'), free: document.getElementById('modeFree'), pan: document.getElementById('modePan') };
 
+  const angBtn = document.getElementById('angBtn'), quadBtn = document.getElementById('quadBtn');
+  const calModeSel = document.getElementById('calMode'), refListEl = document.getElementById('refList');
+  const realAngInput = document.getElementById('realAng');
+  const quadWInput = document.getElementById('quadW'), quadHInput = document.getElementById('quadH');
+  const calExtra = [angBtn, quadBtn, calModeSel, realAngInput, quadWInput, quadHInput];
+  let angPts = [], quadPts = [];
   const highlightBtn = document.getElementById('highlightBtn');
   const hlColors = document.getElementById('hlColors');
   const hlSizes = document.getElementById('hlSizes');
@@ -1153,18 +1187,20 @@ canvas#c.mode-balloon{ cursor:crosshair; }
 
   // ---------- Mode switching ----------
   function setMode(m){
-    mode = m; pendingPoint = null;
+    mode = m; pendingPoint = null; angPts = []; quadPts = [];
     Object.entries(modeBtns).forEach(([k,btn])=> btn.classList.toggle('active', k===m));
-    calibBtn.classList.toggle('active', m==='calib');
+    calibBtn.classList.toggle('active', m==='calib'); angBtn.classList.toggle('active', m==='calibang'); quadBtn.classList.toggle('active', m==='calibquad');
     commentBtn.classList.toggle('active', m==='comment');
     highlightBtn.classList.toggle('active', m==='highlight');
     eraserBtn.classList.toggle('active', m==='erase');
     balloonBtn.classList.toggle('active', m==='balloon');
     canvas.className = m ? 'mode-'+m : '';
-    if(m==='calib') hintBar.innerHTML = "Cliquez le <b>premier point</b> de la cote connue, puis le second point. <span class='kbd'>Échap</span> pour annuler.";
+    if(m==='calib') hintBar.innerHTML = "Cote de référence : saisissez la longueur réelle à gauche, puis cliquez les <b>deux extrémités</b> de la cote connue. <span class='kbd'>Échap</span> pour annuler.";
     else if(m==='h') hintBar.innerHTML = "Mode <b>horizontal</b> : cliquez un point, puis un second — la distance horizontale sera cotée. <span class='kbd'>V</span> vertical • <span class='kbd'>L</span> libre • <b>glissez l'étiquette</b> d'une cote pour décaler sa ligne de cote";
     else if(m==='v') hintBar.innerHTML = "Mode <b>vertical</b> : cliquez un point, puis un second — la distance verticale sera cotée. <span class='kbd'>H</span> horizontal • <span class='kbd'>L</span> libre • <b>glissez l'étiquette</b> d'une cote pour décaler sa ligne de cote";
     else if(m==='free') hintBar.innerHTML = "Mode <b>libre</b> : cliquez deux points pour mesurer une distance quelconque. <span class='kbd'>H</span> horizontal • <span class='kbd'>V</span> vertical • <b>glissez l'étiquette</b> d'une cote pour décaler sa ligne de cote";
+    else if(m==='calibang') hintBar.innerHTML = "Angle de référence : cliquez le <b>sommet</b>, puis un point sur chaque côté (ex. un coin à 90°). Saisissez l'angle réel à gauche.";
+    else if(m==='calibquad') hintBar.innerHTML = "Rectangle de référence : cliquez ses <b>4 coins</b> dans l'ordre haut-gauche, haut-droit, bas-droit, bas-gauche (largeur × hauteur saisies à gauche).";
     else if(m==='pan') hintBar.innerHTML = "Glissez pour déplacer l'image. Molette pour zoomer. (Astuce : maintenez <span class='kbd'>Espace</span> pour un pan temporaire depuis n'importe quel mode)";
     else if(m==='comment') hintBar.innerHTML = "Mode <b>commentaire</b> : cliquez sur la photo pour poser une note déplaçable.";
     else if(m==='highlight') hintBar.innerHTML = "Mode <b>surligneur</b> : maintenez le clic et tracez pour marquer une zone à checker. Maintenez <span class='kbd'>Maj</span> (ou activez « Surligner horizontalement ») pour contraindre le trait à l'horizontale.";
@@ -1180,8 +1216,8 @@ canvas#c.mode-balloon{ cursor:crosshair; }
 
   // ---------- Raccourcis clavier ----------
   // Lettre -> mode. Ignorés si le focus est dans un champ de saisie, ou si le bouton correspondant est désactivé.
-  const keyToMode = { h:'h', v:'v', l:'free', p:'pan', c:'calib', m:'comment', s:'highlight', g:'erase', b:'balloon' };
-  const modeButtonEl = { h:modeBtns.h, v:modeBtns.v, free:modeBtns.free, pan:modeBtns.pan, calib:calibBtn, comment:commentBtn, highlight:highlightBtn, erase:eraserBtn, balloon:balloonBtn };
+  const keyToMode = { h:'h', v:'v', l:'free', p:'pan', c:'calib', m:'comment', s:'highlight', g:'erase', b:'balloon', a:'calibang', q:'calibquad' };
+  const modeButtonEl = { h:modeBtns.h, v:modeBtns.v, free:modeBtns.free, pan:modeBtns.pan, calib:calibBtn, comment:commentBtn, highlight:highlightBtn, erase:eraserBtn, balloon:balloonBtn, calibang:angBtn, calibquad:quadBtn };
   let spaceHeldPrevMode = null; // mode restauré au relâchement de la barre d'espace (pan temporaire)
   let annotationsHidden = false; // Tab : masque cotes/réf/surlignages/commentaires pour voir la photo "propre"
   function setAnnotationsHidden(v){
@@ -1254,63 +1290,244 @@ canvas#c.mode-balloon{ cursor:crosshair; }
     if(spaceHeldPrevMode!==null){ setMode(spaceHeldPrevMode); spaceHeldPrevMode = null; }
   });
 
-  // ---------- Calibration UI ----------
+  // ---------- Étalonnage multi-références (cotes + angles + rectangle de perspective) ----------
+  // Modèle : calibration.Hm = matrice 3x3 (image px -> plan réel, en unités). Trois méthodes :
+  //  iso    : une seule échelle, ajustée par moindres carrés sur toutes les cotes (erreur relative)
+  //  affine : échelle X/Y + cisaillement, ajustée (Levenberg-Marquardt) sur les cotes ET les angles
+  //  persp  : homographie exacte à partir d'un rectangle de dimensions connues (corrige le cadrage oblique)
+  const UF = { mm:1, cm:10, m:1000, in:25.4 };
+  function cloneCal(c){ return c ? JSON.parse(JSON.stringify(c)) : null; }
+  function newCal(){ return { unit: unitSelect.value || 'mm', mode:'auto', refs:[], quad:null, Hm:null, used:'iso', pxPerUnit:1 }; }
+  function normalizeCal(c){ // anciennes sessions : une seule cote p1/p2/realLen
+    if(!c || c.refs) return c;
+    if(!(c.p1 && c.p2 && c.realLen)) return null;
+    const n = newCal(); n.unit = c.unit || 'mm';
+    n.refs.push({ type:'len', p1:c.p1, p2:c.p2, real:c.realLen, on:true, off:c.off||0, t:(typeof c.t==='number'?c.t:0.5) });
+    return n;
+  }
+  function solveLin(A, b){
+    const n=b.length, M=A.map((r,i)=>[...r,b[i]]);
+    for(let i=0;i<n;i++){
+      let p=i; for(let r=i+1;r<n;r++) if(Math.abs(M[r][i])>Math.abs(M[p][i])) p=r;
+      if(Math.abs(M[p][i])<1e-14) return null;
+      [M[i],M[p]]=[M[p],M[i]];
+      for(let r=i+1;r<n;r++){ const f=M[r][i]/M[i][i]; for(let k=i;k<=n;k++) M[r][k]-=f*M[i][k]; }
+    }
+    const x=new Array(n);
+    for(let i=n-1;i>=0;i--){ let v=M[i][n]; for(let k=i+1;k<n;k++) v-=M[i][k]*x[k]; x[i]=v/M[i][i]; }
+    return x;
+  }
+  function applyH(m,p){ const w=m[6]*p.x+m[7]*p.y+m[8]; return { x:(m[0]*p.x+m[1]*p.y+m[2])/w, y:(m[3]*p.x+m[4]*p.y+m[5])/w }; }
+  function invH(m){
+    const A=m[4]*m[8]-m[5]*m[7], B=m[5]*m[6]-m[3]*m[8], C=m[3]*m[7]-m[4]*m[6];
+    const det=m[0]*A+m[1]*B+m[2]*C; if(Math.abs(det)<1e-18) return null;
+    return [A, m[2]*m[7]-m[1]*m[8], m[1]*m[5]-m[2]*m[4], B, m[0]*m[8]-m[2]*m[6], m[2]*m[3]-m[0]*m[5], C, m[1]*m[6]-m[0]*m[7], m[0]*m[4]-m[1]*m[3]].map(v=>v/det);
+  }
+  function homog4(src, dst){
+    const A=[], b=[];
+    for(let i=0;i<4;i++){
+      const x=src[i].x, y=src[i].y, u=dst[i].x, v=dst[i].y;
+      A.push([x,y,1,0,0,0,-u*x,-u*y]); b.push(u);
+      A.push([0,0,0,x,y,1,-v*x,-v*y]); b.push(v);
+    }
+    const h=solveLin(A,b); return h ? [...h,1] : null;
+  }
+  function dotG(G,u,v){ return G[0]*u.x*v.x + G[1]*(u.x*v.y+u.y*v.x) + G[2]*u.y*v.y; }
+  function resid(G,L,A){
+    const r=[], vec=(p,q)=>({x:q.x-p.x,y:q.y-p.y});
+    L.forEach(x=>{ const d=vec(x.p1,x.p2); r.push((Math.sqrt(Math.max(1e-30,dotG(G,d,d)))-x.real)/x.real); });
+    A.forEach(x=>{ const u=vec(x.v,x.a), w=vec(x.v,x.b); const c=dotG(G,u,w)/(Math.sqrt(dotG(G,u,u)*dotG(G,w,w))||1); r.push(Math.acos(Math.max(-1,Math.min(1,c)))-x.real*Math.PI/180); });
+    const s=G[0]+G[2]; r.push(0.02*(G[0]-G[2])/s, 0.04*G[1]/s); // faible a priori : pixels quasi carrés
+    return r;
+  }
+  function solveAffine(L,A,k){
+    const mk=p=>[k*k*(1+p[0]), k*k*p[1], k*k*(1+p[2])];
+    const cost=q=>resid(mk(q),L,A).reduce((s,v)=>s+v*v,0);
+    let p=[0,0,0], lam=1e-3, c0=cost(p);
+    for(let it=0; it<80; it++){
+      const r=resid(mk(p),L,A);
+      const J=[0,1,2].map(j=>{ const q=p.slice(); q[j]+=1e-6; return resid(mk(q),L,A).map((v,i)=>(v-r[i])/1e-6); });
+      const N=[0,1,2].map(i=>[0,1,2].map(j=>J[i].reduce((s,v,m)=>s+v*J[j][m],0)+(i===j?lam:0)));
+      const g=[0,1,2].map(i=>-J[i].reduce((s,v,m)=>s+v*r[m],0));
+      const dx=solveLin(N,g); if(!dx) break;
+      const q=p.map((v,i)=>v+dx[i]), c1=cost(q);
+      if(c1<c0 && 1+q[0]>0.05 && 1+q[2]>0.05 && (1+q[0])*(1+q[2])-q[1]*q[1]>0.01){ p=q; c0=c1; lam=Math.max(lam/3,1e-9); } else lam*=4;
+      if(lam>1e9) break;
+    }
+    return mk(p);
+  }
+  function toReal(p){ return applyH(calibration.Hm, p); }
+  function fromReal(p){ const I=invH(calibration.Hm); return I ? applyH(I,p) : p; }
+  function distU(p1,p2){ const a=toReal(p1), b=toReal(p2); return Math.hypot(b.x-a.x,b.y-a.y); }
+  function angU(v,a,b){
+    const V=toReal(v), A=toReal(a), B=toReal(b), u={x:A.x-V.x,y:A.y-V.y}, w={x:B.x-V.x,y:B.y-V.y};
+    return Math.acos(Math.max(-1,Math.min(1,(u.x*w.x+u.y*w.y)/(Math.hypot(u.x,u.y)*Math.hypot(w.x,w.y)||1))))*180/Math.PI;
+  }
+  // Contraint le 2e point sur l'horizontale / verticale du PLAN RÉEL (= axes image en mode échelle simple)
+  function constrainP2(p1,p2,m){
+    if(m!=='h' && m!=='v') return p2;
+    if(!calibration || calibration.used==='iso') return m==='h' ? {x:p2.x,y:p1.y} : {x:p1.x,y:p2.y};
+    const a=toReal(p1), b=toReal(p2);
+    return fromReal(m==='h' ? {x:b.x,y:a.y} : {x:a.x,y:b.y});
+  }
+  function solveCalibration(){
+    const c=calibration; if(!c) return;
+    const L=c.refs.filter(r=>r.type==='len' && r.on!==false && r.real>0), A=c.refs.filter(r=>r.type==='ang' && r.on!==false);
+    let a=0, b=0;
+    L.forEach(r=>{ const q=Math.hypot(r.p2.x-r.p1.x,r.p2.y-r.p1.y)/r.real; a+=q; b+=q*q; });
+    const k = b>0 ? a/b : null; // unités par pixel (moindres carrés sur l'erreur relative)
+    const quadOK = c.quad && c.quad.pts.length===4 && c.quad.W>0 && c.quad.H>0;
+    let mode=c.mode, H=null;
+    if(mode==='auto') mode = quadOK ? 'persp' : ((L.length>=1 && L.length+A.length>=3) ? 'affine' : 'iso');
+    if(mode==='persp' && !quadOK) mode = (k && L.length+A.length>=3) ? 'affine' : 'iso';
+    if(mode==='persp'){
+      const q=c.quad; H=homog4(q.pts,[{x:0,y:0},{x:q.W,y:0},{x:q.W,y:q.H},{x:0,y:q.H}]);
+      if(!H) mode='iso';
+    }
+    if(mode==='affine' && k){
+      const G=solveAffine(L,A,k), sa=Math.sqrt(G[0]);
+      H=[sa, G[1]/sa, 0, 0, Math.sqrt(Math.max(1e-30,G[2]-G[1]*G[1]/G[0])), 0, 0, 0, 1];
+    }
+    if(!H && k){ H=[k,0,0,0,k,0,0,0,1]; mode='iso'; }
+    c.Hm=H; c.used=mode;
+    if(!H) return;
+    const o = imgLoaded ? {x:img.width/2,y:img.height/2} : {x:0,y:0};
+    const r0=applyH(H,o), rx=applyH(H,{x:o.x+1,y:o.y}), ry=applyH(H,{x:o.x,y:o.y+1});
+    c.pxPerUnit = 1/Math.sqrt(Math.hypot(rx.x-r0.x,rx.y-r0.y)*Math.hypot(ry.x-r0.x,ry.y-r0.y));
+    c.refs.forEach(r=>{
+      if(r.type==='len'){ r.meas=distU(r.p1,r.p2); r.err=(r.meas-r.real)/r.real*100; }
+      else { r.meas=angU(r.v,r.a,r.b); r.err=r.meas-r.real; }
+    });
+  }
+  function recomputeMeasures(){ measurements.forEach(m=>{ m.valueUnits = calibration ? distU(m.p1,m.p2) : null; }); }
+  function afterCalChange(){
+    if(calibration){
+      const hasScale = (calibration.quad && calibration.quad.pts.length===4) || calibration.refs.some(r=>r.type==='len' && r.on!==false);
+      if(!hasScale) calibration=null;
+      else { solveCalibration(); if(!calibration.Hm) calibration=null; }
+    }
+    recomputeMeasures(); refreshCalibStatus(); renderMeasureList(); draw(); markDirty(); scheduleAutosave();
+  }
   function refreshCalibStatus(){
     if(calibration){
-      calibStatus.className = 'calib-status ok';
-      calibStatus.innerHTML = 'Échelle : <span class="scale-val">'+calibration.pxPerUnit.toFixed(3)+' px / '+calibration.unit+'</span><br>('+calibration.realLen+' '+calibration.unit+' = '+calibration.pxDist.toFixed(1)+' px à l\'écran image)';
+      const c=calibration, names={iso:'Échelle simple',affine:'Affine (X/Y + angles)',persp:'Perspective (rectangle)'};
+      const E=c.refs.filter(r=>r.type==='len' && r.on!==false && r.err!=null).map(r=>Math.abs(r.err));
+      const mean=E.length ? E.reduce((x,y)=>x+y,0)/E.length : 0, max=E.length ? Math.max(...E) : 0;
+      calibStatus.className='calib-status ok';
+      calibStatus.innerHTML='Méthode : <span class="scale-val">'+names[c.used]+'</span><br>Échelle (centre) : <span class="scale-val">'+(1/c.pxPerUnit).toFixed(4)+' '+c.unit+'/px</span>'
+        +(E.length>1 || c.quad ? (E.length ? '<br>Écart des cotes : moy. <span class="scale-val">'+mean.toFixed(2)+' %</span> · max <span class="scale-val">'+max.toFixed(2)+' %</span>' : '') : '')
+        +(max>2 ? '<br><b style="color:#ff8a5c">Écart élevé : vérifiez vos points ou changez de méthode.</b>' : '');
       Object.values(modeBtns).forEach(b=>b.disabled=false);
-      calibApplyAllBtn.disabled = false;
+      calibApplyAllBtn.disabled=false;
     } else {
-      calibStatus.className = 'calib-status';
-      calibStatus.textContent = 'Non étalonné — tracez un segment sur une cote connue.';
-      calibApplyAllBtn.disabled = true;
+      calibStatus.className='calib-status';
+      calibStatus.textContent='Non étalonné — ajoutez une cote de référence (distance connue sur la photo).';
+      calibApplyAllBtn.disabled=true;
+      Object.values(modeBtns).forEach(b=>b.disabled=true);
+    }
+    renderRefList();
+  }
+  function renderRefList(){
+    refListEl.innerHTML='';
+    const c=calibration; if(!c) return;
+    const add=(html,cls)=>{ const d=document.createElement('div'); d.className='r-row'+(cls||''); d.innerHTML=html; refListEl.appendChild(d); return d; };
+    c.refs.forEach((r,i)=>{
+      const isL=r.type==='len', e=r.err;
+      const d=add('<input type="checkbox" '+(r.on!==false?'checked':'')+' title="Utiliser cette référence"><b>'+(isL?'R':'∠')+(i+1)+'</b><input type="number" step="any" value="'+r.real+'"><span>'+(isL?c.unit:'°')+'</span><span class="r-err" style="color:'+(Math.abs(e||0)>2?'var(--warn)':'var(--accent)')+'">'+(e==null?'':(e>=0?'+':'')+e.toFixed(2)+(isL?' %':'°'))+'</span><button class="b-del" type="button" title="Supprimer">×</button>', r.on===false?' off':'');
+      d.querySelector('input[type=checkbox]').addEventListener('change',ev=>{
+        if(!ev.target.checked && isL && !(c.quad || c.refs.some((x,j)=>j!==i && x.type==='len' && x.on!==false))){
+          ev.target.checked=true; hintBar.textContent='Gardez au moins une cote de référence active.'; return;
+        }
+        r.on=ev.target.checked; afterCalChange();
+      });
+      d.querySelector('input[type=number]').addEventListener('change',ev=>{ const v=parseFloat(ev.target.value); if(v>0 && (isL || v<180)) r.real=v; afterCalChange(); });
+      d.querySelector('.b-del').addEventListener('click',()=>{ c.refs.splice(i,1); afterCalChange(); });
+    });
+    if(c.quad){
+      const d=add('<b>▭</b><span style="flex:1">'+fmt(c.quad.W)+' × '+fmt(c.quad.H)+' '+c.unit+'</span><button class="b-del" type="button" title="Supprimer le rectangle">×</button>');
+      d.querySelector('.b-del').addEventListener('click',()=>{ c.quad=null; afterCalChange(); });
     }
   }
-  function tryFinalizeCalibration(p1, p2){
-    const pxDist = Math.hypot(p2.x-p1.x, p2.y-p1.y);
-    const realLen = parseFloat(realLenInput.value);
-    if(!realLen || realLen<=0){
-      hintBar.innerHTML = '<b style="color:#ff8a5c">Entrez d\'abord la longueur réelle</b> dans le champ à gauche avant de tracer, ou saisissez-la maintenant puis retracez.';
-      realLenInput.focus();
-      return;
+  function tryFinalizeCalibration(p1,p2){ // cote de référence
+    const real=parseFloat(realLenInput.value);
+    if(!real || real<=0){
+      hintBar.innerHTML='<b style="color:#ff8a5c">Entrez d\'abord la longueur réelle</b> dans le champ à gauche, puis retracez la cote.';
+      realLenInput.focus(); return;
     }
-    calibration = { p1, p2, pxDist, realLen, unit: unitSelect.value, pxPerUnit: pxDist/realLen };
-    refreshCalibStatus();
-    setMode('h');
-    markDirty();
-    scheduleAutosave();
+    if(!calibration) calibration=newCal();
+    calibration.refs.push({ type:'len', p1, p2, real, on:true, off:0, t:0.5 });
+    afterCalChange(); setMode('h');
+    hintBar.innerHTML='Référence ajoutée. <span class="kbd">C</span> pour en ajouter d\'autres (plus il y en a, dans des directions variées, plus l\'étalonnage est juste).';
   }
-  realLenInput.addEventListener('change', ()=>{
-    if(calibration && calibration.p1 && calibration.p2){
-      calibration.realLen = parseFloat(realLenInput.value)||calibration.realLen;
-      calibration.pxPerUnit = calibration.pxDist / calibration.realLen;
-      refreshCalibStatus();
-      renderMeasureList();
-      draw();
-      markDirty();
-      scheduleAutosave();
-    }
-  });
+  function finishAngRef(){
+    const v=angPts[0], a=angPts[1], b=angPts[2]; angPts=[];
+    const real=parseFloat(realAngInput.value);
+    if(!calibration){ hintBar.innerHTML='<b style="color:#ff8a5c">Ajoutez d\'abord une cote de référence</b> (ou un rectangle) avant les angles.'; return; }
+    if(!(real>0 && real<180)){ hintBar.innerHTML='<b style="color:#ff8a5c">Angle réel invalide</b> (entre 0 et 180°).'; return; }
+    calibration.refs.push({ type:'ang', v, a, b, real, on:true });
+    afterCalChange(); setMode('h');
+  }
+  function finishQuad(){
+    const pts=quadPts.map(p=>({x:p.x,y:p.y})); quadPts=[];
+    const W=parseFloat(quadWInput.value), Hh=parseFloat(quadHInput.value);
+    if(!(W>0 && Hh>0)){ hintBar.innerHTML='<b style="color:#ff8a5c">Renseignez la largeur et la hauteur réelles du rectangle</b> puis retracez-le.'; return; }
+    if(!homog4(pts,[{x:0,y:0},{x:W,y:0},{x:W,y:Hh},{x:0,y:Hh}])){ hintBar.innerHTML='<b style="color:#ff8a5c">Points alignés ou invalides</b> — retracez les 4 coins.'; return; }
+    if(!calibration) calibration=newCal();
+    calibration.quad={ pts, W, H:Hh };
+    if(calibration.mode!=='persp'){ calibration.mode='auto'; calModeSel.value='auto'; }
+    afterCalChange(); setMode('h');
+    hintBar.innerHTML='Rectangle de référence posé : les mesures sont corrigées de la perspective (pour les objets <b>dans le même plan</b>).';
+  }
+  angBtn.addEventListener('click', ()=> setMode(mode==='calibang' ? null : 'calibang'));
+  quadBtn.addEventListener('click', ()=> setMode(mode==='calibquad' ? null : 'calibquad'));
+  calModeSel.addEventListener('change', ()=>{ if(calibration){ calibration.mode=calModeSel.value; afterCalChange(); } });
   unitSelect.addEventListener('change', ()=>{
-    if(calibration){ calibration.unit = unitSelect.value; refreshCalibStatus(); renderMeasureList(); draw(); markDirty(); scheduleAutosave(); }
+    if(!calibration) return;
+    const f=UF[calibration.unit]/UF[unitSelect.value], rd=v=>Math.round(v*f*1e6)/1e6;
+    calibration.refs.forEach(r=>{ if(r.type==='len') r.real=rd(r.real); });
+    if(calibration.quad){ calibration.quad.W=rd(calibration.quad.W); calibration.quad.H=rd(calibration.quad.H); }
+    calibration.unit=unitSelect.value; afterCalChange();
   });
-
   calibApplyAllBtn.addEventListener('click', ()=>{
     if(!calibration || !session.length) return;
-    snapshotCurrentToSession(); // s'assure que l'entrée active reflète bien la calibration courante
-    const others = session.filter(p=>p.id!==activePhotoId);
-    if(!others.length){
-      hintBar.innerHTML = '<b style="color:#ff8a5c">Aucune autre photo dans la session.</b>';
-      return;
-    }
-    if(!confirm('Appliquer cette échelle ('+calibration.realLen+' '+calibration.unit+') aux '+others.length+' autre(s) photo(s) de la session ? Une calibration existante sur ces photos sera écrasée.')) return;
-    others.forEach(p=>{ p.calibration = {...calibration}; });
-    markDirty();
-    scheduleAutosave();
-    renderPhotoStrip();
-    hintBar.textContent = 'Échelle appliquée à '+others.length+' autre(s) photo(s) de la session.';
+    snapshotCurrentToSession();
+    const others=session.filter(p=>p.id!==activePhotoId);
+    if(!others.length){ hintBar.innerHTML='<b style="color:#ff8a5c">Aucune autre photo dans la session.</b>'; return; }
+    if(!confirm('Copier ces références vers les '+others.length+' autre(s) photo(s) de la session ? Leur calibration actuelle sera écrasée (valable si le cadrage est identique).')) return;
+    others.forEach(p=>{ p.calibration=cloneCal(calibration); });
+    markDirty(); scheduleAutosave(); renderPhotoStrip();
+    hintBar.textContent='Références copiées vers '+others.length+' autre(s) photo(s).';
   });
+  function refText(c2,txt,x,y,k){
+    c2.save(); c2.setLineDash([]); c2.font='700 '+(12*k)+'px "SFMono-Regular",Consolas,monospace';
+    c2.textAlign='center'; c2.textBaseline='middle'; c2.lineJoin='round'; c2.lineWidth=4*k; c2.strokeStyle='#0d1c28';
+    c2.strokeText(txt,x,y); c2.fillStyle='#f6c945'; c2.fillText(txt,x,y); c2.restore();
+  }
+  // Rectangle de référence + angles de référence (écran : tf = imgToScreen, k=1 ; export : tf = identité, k = échelle)
+  function drawRefOverlay(c2, tf, k){
+    const c=calibration; if(!c) return;
+    c2.save(); c2.strokeStyle='#f6c945'; c2.fillStyle='#f6c945'; c2.lineWidth=Math.max(1.5,2*k);
+    if(c.quad){
+      const P=c.quad.pts.map(tf);
+      c2.setLineDash([6*k,4*k]); c2.beginPath(); P.forEach((p,i)=> i ? c2.lineTo(p.x,p.y) : c2.moveTo(p.x,p.y)); c2.closePath(); c2.stroke();
+      c2.setLineDash([]); P.forEach(p=>{ c2.beginPath(); c2.arc(p.x,p.y,4*k,0,7); c2.fill(); });
+      const g=P.reduce((q,p)=>({x:q.x+p.x/4,y:q.y+p.y/4}),{x:0,y:0});
+      refText(c2,'▭ '+fmt(c.quad.W)+'×'+fmt(c.quad.H)+' '+c.unit+' (réf.)',g.x,g.y,k);
+    }
+    c.refs.forEach((r,i)=>{
+      if(r.type!=='ang') return;
+      const V=tf(r.v), A=tf(r.a), B=tf(r.b);
+      c2.globalAlpha = r.on===false ? 0.4 : 1; c2.setLineDash([6*k,4*k]);
+      c2.beginPath(); c2.moveTo(A.x,A.y); c2.lineTo(V.x,V.y); c2.lineTo(B.x,B.y); c2.stroke();
+      c2.setLineDash([]); [V,A,B].forEach(p=>{ c2.beginPath(); c2.arc(p.x,p.y,3.5*k,0,7); c2.fill(); });
+      const a1=Math.atan2(A.y-V.y,A.x-V.x); let d=Math.atan2(B.y-V.y,B.x-V.x)-a1;
+      while(d>Math.PI) d-=2*Math.PI; while(d<-Math.PI) d+=2*Math.PI;
+      const rad=22*k; c2.beginPath(); c2.arc(V.x,V.y,rad,a1,a1+d,d<0); c2.stroke();
+      const am=a1+d/2, lr=rad+34*k;
+      refText(c2,'∠'+(i+1)+' '+fmt(r.real)+'°'+(r.meas!=null ? ' ('+r.meas.toFixed(1)+'°)' : ''),V.x+Math.cos(am)*lr,V.y+Math.sin(am)*lr,k);
+    });
+    c2.restore();
+  }
 
   // ---------- Pointer interaction ----------
   canvas.addEventListener('pointerdown', e=>{
@@ -1394,6 +1611,13 @@ canvas#c.mode-balloon{ cursor:crosshair; }
       }
       addBalloon(pb);
       return;
+    }
+    if(mode==='calibang' || mode==='calibquad'){
+      if(e.button!==0) return;
+      const pc = getPointerImagePos(e), arr = mode==='calibang' ? angPts : quadPts;
+      arr.push(pc);
+      if(arr.length===(mode==='calibang' ? 3 : 4)){ if(mode==='calibang') finishAngRef(); else finishQuad(); }
+      draw(); return;
     }
     if(!mode) return;
     const p = getPointerImagePos(e);
@@ -1509,11 +1733,9 @@ canvas#c.mode-balloon{ cursor:crosshair; }
       tryFinalizeCalibration(p1, p2);
       return;
     }
-    let effP2 = p2;
-    if(mode==='h') effP2 = { x: p2.x, y: p1.y };
-    if(mode==='v') effP2 = { x: p1.x, y: p2.y };
+    const effP2 = constrainP2(p1, p2, mode);
     const pxDist = Math.hypot(effP2.x-p1.x, effP2.y-p1.y);
-    const valueUnits = calibration ? pxDist / calibration.pxPerUnit : null;
+    const valueUnits = calibration ? distU(p1, effP2) : null;
     measurements.push({
       id: nextId++, mode, p1, p2: effP2, pxDist, valueUnits, off: 0, t: 0.5,
       color: colors[(measurements.length) % colors.length],
@@ -1835,7 +2057,7 @@ canvas#c.mode-balloon{ cursor:crosshair; }
     if(activePhotoId==null) return;
     const entry = session.find(p=>p.id===activePhotoId);
     if(!entry) return;
-    entry.calibration = calibration ? {...calibration} : null;
+    entry.calibration = cloneCal(calibration);
     entry.measurements = measurements.map(m=>({...m}));
     entry.comments = comments.map(c=>({ id:c.id, x:c.x, y:c.y, text:c.text, color:c.color, grayed:c.grayed, locked:c.locked, todos: Array.isArray(c.todos) ? c.todos.map(t=>({...t})) : [] }));
     entry.highlights = highlights.map(h=>({ id:h.id, color:h.color, width:h.width, points:h.points.map(p=>({x:p.x,y:p.y})) }));
@@ -1848,7 +2070,7 @@ canvas#c.mode-balloon{ cursor:crosshair; }
       img = im; imgLoaded = true;
       pendingPoint = null; hoverImagePt = null;
       dropZone.style.display = 'none';
-      calibration = entry.calibration ? {...entry.calibration} : null;
+      calibration = normalizeCal(cloneCal(entry.calibration)); if(calibration) solveCalibration(); angPts = []; quadPts = [];
       measurements = Array.isArray(entry.measurements) ? entry.measurements.map(m=>({...m})) : [];
       nextId = measurements.reduce((m,x)=> Math.max(m,(x.id||0)+1), 1);
       clearCommentsDOM();
@@ -1865,12 +2087,12 @@ canvas#c.mode-balloon{ cursor:crosshair; }
       draggingBalloon = null;
       balloons = Array.isArray(entry.balloons) ? entry.balloons.map(b=>({...b})) : [];
       nextBalloonId = balloons.reduce((m,x)=> Math.max(m,(x.id||0)+1), 1);
-      [calibBtn, realLenInput, unitSelect, commentBtn, highlightBtn, eraserBtn, exportPngBtn, balloonBtn].forEach(el=>el.disabled=false);
+      [calibBtn, realLenInput, unitSelect, commentBtn, highlightBtn, eraserBtn, exportPngBtn, balloonBtn, ...calExtra].forEach(el=>el.disabled=false);
       Object.values(modeBtns).forEach(b=>b.disabled = !calibration);
       calibApplyAllBtn.disabled = !calibration;
       statusPill.innerHTML = '<b>'+img.width+'×'+img.height+'px</b>';
-      if(calibration){ realLenInput.value = calibration.realLen; unitSelect.value = calibration.unit; }
-      else { realLenInput.value = ''; }
+      if(calibration){ unitSelect.value = calibration.unit; calModeSel.value = calibration.mode || 'auto'; recomputeMeasures(); }
+      else { realLenInput.value = ''; calModeSel.value = 'auto'; }
       refreshCalibStatus();
       renderMeasureList();
       setMode(null);
@@ -1912,7 +2134,7 @@ canvas#c.mode-balloon{ cursor:crosshair; }
       statusPill.textContent = 'Aucune image chargée';
       calibStatus.className = 'calib-status';
       calibStatus.textContent = "Non étalonné — chargez une photo puis tracez un segment sur une cote connue.";
-      [calibBtn, realLenInput, unitSelect, commentBtn, highlightBtn, eraserBtn, exportPngBtn, balloonBtn].forEach(el=>el.disabled=true);
+      [calibBtn, realLenInput, unitSelect, commentBtn, highlightBtn, eraserBtn, exportPngBtn, balloonBtn, ...calExtra].forEach(el=>el.disabled=true);
       Object.values(modeBtns).forEach(b=>b.disabled=true);
       calibApplyAllBtn.disabled = true;
       renderMeasureList();
@@ -2291,7 +2513,12 @@ canvas#c.mode-balloon{ cursor:crosshair; }
 
       // calibration line
       if(calibration){
-        drawDimensionLine(calibration.p1, calibration.p2, calibration.realLen+' '+calibration.unit+' (réf.)', '#f6c945', true, false, null, false, calibration);
+        calibration.refs.forEach((r,i)=>{
+          if(r.type!=='len') return;
+          const lab = 'R'+(i+1)+' '+fmt(r.real)+' '+calibration.unit + (r.err!=null && calibration.refs.length>1 ? ' ('+(r.err>=0?'+':'')+r.err.toFixed(1)+'%)' : '');
+          drawDimensionLine(r.p1, r.p2, lab, r.on===false ? '#6b7f90' : '#f6c945', true, false, null, false, r);
+        });
+        drawRefOverlay(ctx, imgToScreen, 1);
       }
 
       // measurements
@@ -2311,14 +2538,22 @@ canvas#c.mode-balloon{ cursor:crosshair; }
       ctx.fillStyle = mode==='calib' ? '#f6c945' : '#00e0b8';
       ctx.beginPath(); ctx.arc(s1.x, s1.y, 5, 0, Math.PI*2); ctx.fill();
       if(hoverImagePt){
-        let p2 = hoverImagePt;
-        if(mode==='h') p2 = {x:hoverImagePt.x, y:pendingPoint.y};
-        if(mode==='v') p2 = {x:pendingPoint.x, y:hoverImagePt.y};
+        const p2 = constrainP2(pendingPoint, hoverImagePt, mode);
         const color = mode==='calib' ? '#f6c945' : '#00e0b8';
         const pxDist = Math.hypot(p2.x-pendingPoint.x, p2.y-pendingPoint.y);
-        const label = calibration && mode!=='calib' ? fmt(pxDist/calibration.pxPerUnit)+' '+calibration.unit : Math.round(pxDist)+'px';
+        const label = calibration && mode!=='calib' ? fmt(distU(pendingPoint,p2))+' '+calibration.unit : Math.round(pxDist)+'px';
         drawDimensionLine(pendingPoint, p2, label, color, false, true);
       }
+      ctx.restore();
+    }
+
+    const prog = mode==='calibang' ? angPts : mode==='calibquad' ? quadPts : null;
+    if(prog && prog.length){
+      ctx.save(); ctx.strokeStyle = ctx.fillStyle = '#f6c945'; ctx.lineWidth = 1.5; ctx.setLineDash([5,4]);
+      const pts = prog.concat(hoverImagePt ? [hoverImagePt] : []).map(imgToScreen);
+      if(mode==='calibang'){ pts.slice(1).forEach(q=>{ ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y); ctx.lineTo(q.x,q.y); ctx.stroke(); }); }
+      else { ctx.beginPath(); pts.forEach((q,i)=> i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y)); ctx.stroke(); }
+      ctx.setLineDash([]); prog.map(imgToScreen).forEach(q=>{ ctx.beginPath(); ctx.arc(q.x,q.y,4,0,7); ctx.fill(); });
       ctx.restore();
     }
 
@@ -2691,7 +2926,8 @@ canvas#c.mode-balloon{ cursor:crosshair; }
 
     drawHighlightsOn(ectx);
     if(calibration){
-      drawDimensionLineOn(ectx, calibration.p1, calibration.p2, calibration.realLen+' '+calibration.unit+' (réf.)', '#f6c945', true, s, calibration.off, calibration.t);
+      calibration.refs.forEach((r,i)=>{ if(r.type==='len') drawDimensionLineOn(ectx, r.p1, r.p2, 'R'+(i+1)+' '+fmt(r.real)+' '+calibration.unit, r.on===false ? '#6b7f90' : '#f6c945', true, s, r.off, r.t); });
+      drawRefOverlay(ectx, p=>p, s);
     }
     measurements.forEach(m=>{
       const unit = calibration ? calibration.unit : 'px';
