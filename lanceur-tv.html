@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Lanceur TV</title>
-<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>%F0%9F%93%BA</text></svg>">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%2064%2064%22%3E%3Cdefs%3E%3ClinearGradient%20id=%22g%22%20x1=%220%22%20y1=%220%22%20x2=%221%22%20y2=%221%22%3E%3Cstop%20offset=%220%22%20stop-color=%22%238b6bff%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%23ff3b8a%22/%3E%3C/linearGradient%3E%3CradialGradient%20id=%22h%22%20cx=%22.3%22%20cy=%22.25%22%20r=%22.8%22%3E%3Cstop%20offset=%220%22%20stop-color=%22%23fff%22%20stop-opacity=%22.35%22/%3E%3Cstop%20offset=%221%22%20stop-color=%22%23fff%22%20stop-opacity=%220%22/%3E%3C/radialGradient%3E%3C/defs%3E%3Crect%20width=%2264%22%20height=%2264%22%20rx=%2216%22%20fill=%22%230d1018%22/%3E%3Ccircle%20cx=%2232%22%20cy=%2232%22%20r=%2223%22%20fill=%22url%28%23g%29%22/%3E%3Ccircle%20cx=%2232%22%20cy=%2232%22%20r=%2223%22%20fill=%22url%28%23h%29%22/%3E%3Ccircle%20cx=%2232%22%20cy=%2232%22%20r=%2227.5%22%20fill=%22none%22%20stroke=%22url%28%23g%29%22%20stroke-width=%222%22%20opacity=%22.55%22/%3E%3Cpath%20d=%22M26%2021.5v21l17-10.5z%22%20fill=%22%23fff%22/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0d1018">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -933,6 +934,16 @@
   #ytPlayer .yt-ctl button, #ytPlayer .yt-ctl a { width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
     background: rgba(10,12,18,0.85); border: 1px solid rgba(255,255,255,0.4); color: #fff; cursor: pointer; font-size: 1rem; text-decoration: none; padding: 0; }
   #ytPlayer .yt-ctl button:hover, #ytPlayer .yt-ctl a:hover { border-color: var(--yt, #ff3b3b); color: var(--yt, #ff3b3b); }
+
+  #appVersion { position: fixed; left: 12px; bottom: 8px; z-index: 5; font: 600 0.72rem "Space Grotesk", sans-serif; letter-spacing: 0.06em;
+    color: var(--text-dim, #8a91a5); opacity: 0.55; pointer-events: none; user-select: none; }
+  body.sleeping #appVersion { opacity: 0.25; }
+  #ytPlayer .yt-msg { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    padding: 18px; text-align: center; background: #101010; color: #fff; font-weight: 600; }
+  #ytPlayer .yt-msg[hidden] { display: none; }
+  #ytPlayer .yt-msg p { margin: 0; }
+  #ytPlayer .yt-msg a { color: var(--yt, #ff3b3b); }
+  #ytPlayer .yt-host { width: 100%; height: 100%; }
 </style>
 </head>
 <body>
@@ -1425,42 +1436,90 @@
     });
   })();
 
-  // ---------- Lecteur YouTube incrusté : une bulle playlist joue dans la page (iframe), sans quitter le lanceur ----------
+  // ---------- Version (à incrémenter à chaque livraison) ----------
+  const APP_VERSION = '1.1.2';   // 1.1.2 : correctif badge version ; 1.1.1 : lecteur incrusté via API (saute les vidéos non intégrables) ; 1.1.0 : lecteur YouTube incrusté, nouvelle icône
+  const verEl = document.createElement('div');
+  verEl.id = 'appVersion'; verEl.setAttribute('aria-hidden', 'true'); verEl.textContent = 'v' + APP_VERSION;
+  document.body.appendChild(verEl);
+  document.title = 'Lanceur TV';
+
+  // ---------- Lecteur YouTube incrusté : une bulle playlist joue dans la page (API IFrame), vidéos non intégrables sautées ----------
   (function ytEmbed() {
     const box = document.createElement('div');
     box.id = 'ytPlayer';
     box.innerHTML = '<div class="yt-ctl">'
       + '<a id="ytOpen" target="_blank" rel="noopener" title="Ouvrir sur YouTube" aria-label="Ouvrir sur YouTube">↗</a>'
       + '<button type="button" id="ytBig" title="Agrandir / réduire" aria-label="Agrandir ou réduire">⤢</button>'
-      + '<button type="button" id="ytClose" title="Fermer (Échap)" aria-label="Fermer le lecteur">✕</button></div>';
+      + '<button type="button" id="ytClose" title="Fermer (Échap)" aria-label="Fermer le lecteur">✕</button></div>'
+      + '<div class="yt-msg" id="ytMsg" hidden></div>';
     document.body.appendChild(box);
-    const ytOpenLink = box.querySelector('#ytOpen');
+    const ytOpenLink = box.querySelector('#ytOpen'), msg = box.querySelector('#ytMsg');
+    let player = null, apiPromise = null, errCount = 0, errTimer = 0;
+    function loadApi() {
+      if (window.YT && YT.Player) return Promise.resolve();
+      if (apiPromise) return apiPromise;
+      apiPromise = new Promise((res, rej) => {
+        const prev = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => { if (prev) prev(); res(); };
+        const sc = document.createElement('script');
+        sc.src = 'https://www.youtube.com/iframe_api';
+        sc.onerror = () => { apiPromise = null; rej(new Error('api')); };
+        document.head.appendChild(sc);
+      });
+      return apiPromise;
+    }
+    function showMsg(t) {
+      msg.innerHTML = '';
+      const p = document.createElement('p'); p.textContent = t;
+      const l = document.createElement('a'); l.href = ytOpenLink.href; l.target = '_blank'; l.rel = 'noopener'; l.textContent = 'Ouvrir sur YouTube ↗';
+      msg.append(p, l); msg.hidden = false;
+    }
     function closeYt() {
-      box.classList.remove('open', 'big');
-      const f = box.querySelector('iframe'); if (f) f.remove();   // coupe la lecture
+      clearTimeout(errTimer);
+      box.classList.remove('open', 'big'); msg.hidden = true;
+      if (player) { try { player.destroy(); } catch (_) {} player = null; }
+      box.querySelectorAll('iframe, .yt-host').forEach(n => n.remove());
     }
     box.querySelector('#ytClose').addEventListener('click', closeYt);
     box.querySelector('#ytBig').addEventListener('click', () => box.classList.toggle('big'));
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && box.classList.contains('open') && !document.querySelector('dialog[open]')) { e.preventDefault(); closeYt(); }
     });
+    async function playList(list) {
+      errCount = 0;
+      const host = document.createElement('div'); host.className = 'yt-host';
+      box.insertBefore(host, box.firstChild);
+      box.classList.add('open');
+      try { await loadApi(); } catch (_) { showMsg('Le lecteur YouTube est injoignable.'); return; }
+      player = new YT.Player(host, {
+        host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%',
+        playerVars: { listType: 'playlist', list, autoplay: 1, rel: 0, playsinline: 1 },
+        events: {
+          onStateChange: (e) => { if (e.data === 1) { errCount = 0; clearTimeout(errTimer); msg.hidden = true; } },
+          onError: (e) => {
+            errCount++;
+            clearTimeout(errTimer);
+            // 100 introuvable/privée, 101 et 150 intégration interdite : on passe à la vidéo suivante de la playlist
+            if ([100, 101, 150].includes(e.data) && errCount <= 8) {
+              try { player.nextVideo(); } catch (_) {}
+              errTimer = setTimeout(() => showMsg('Aucune vidéo de cette playlist ne peut être lue ici (intégration interdite ou playlist privée).'), 7000);
+            } else showMsg('Cette playlist ne peut pas être lue ici.');
+          }
+        }
+      });
+    }
     document.addEventListener('click', (e) => {
       if (editing) return;
       const a = e.target.closest && e.target.closest('a.tile[data-yt-list]');
       if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+      // Mix (RD), « J'aime » (LL), « À regarder plus tard » (WL) : pas intégrables → ouverture normale sur YouTube
+      if (/^(RD|LL|WL|UL)/.test(a.dataset.ytList)) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (typeof recordUsage === 'function') recordUsage(a.dataset.usageId);
       closeYt();
-      const f = document.createElement('iframe');
-      f.src = 'https://www.youtube-nocookie.com/embed/videoseries?list=' + encodeURIComponent(a.dataset.ytList) + '&autoplay=1&rel=0';
-      f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-      f.allowFullscreen = true;
-      f.referrerPolicy = 'strict-origin-when-cross-origin';
-      f.title = a.querySelector('.ch-name').textContent;
-      box.insertBefore(f, box.firstChild);
-      box.style.setProperty('--yt', getComputedStyle(a).getPropertyValue('--accent').trim() || '#ff3b3b');
       ytOpenLink.href = a.href;
-      box.classList.add('open');
+      box.style.setProperty('--yt', getComputedStyle(a).getPropertyValue('--accent').trim() || '#ff3b3b');
+      playList(a.dataset.ytList);
     }, true);
   })();
 
