@@ -910,6 +910,14 @@
   .md-sleep select { flex: 1 1 170px; width: auto; }
   #mdSleepInfo { font-size: 0.82rem; color: #f472b6; min-height: 1.2em; }
   @media (max-width: 420px) { .mt-facts { grid-template-columns: 1fr; } }
+
+  /* ================= Bulles perso : photos qui défilent ================= */
+  .orb-slides { position: absolute; inset: 0; z-index: 0; border-radius: 50%; overflow: hidden; pointer-events: none; }
+  .orb-strip { position: absolute; top: 0; left: 0; height: 100%; display: flex; width: max-content; will-change: transform; animation: orbpan var(--dur, 20s) linear infinite; animation-delay: var(--off, 0s); }
+  .orb-strip img { height: 100%; width: auto; flex: none; display: block; max-width: none; }
+  @keyframes orbpan { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .orb-strip { animation: none; } }
+  .orb-slides::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0,0,0,0.7), transparent 55%); }
 </style>
 </head>
 <body>
@@ -1210,14 +1218,22 @@
   <h3>Bulles</h3>
   <p class="hint">Décochez une bulle pour la masquer. Touche Suppr sur une bulle sélectionnée : même effet.</p>
   <div id="visList"></div>
+  <label for="bsDelay">Vitesse du panoramique</label>
+  <select id="bsDelay">
+    <option value="3">Rapide</option>
+    <option value="5" selected>Normale</option>
+    <option value="8">Lente</option>
+    <option value="15">Très lente</option>
+  </select>
+  <p class="hint">Une bulle perso avec plusieurs images les fait glisser en panorama, sans recadrage. Pour en ajouter à une bulle existante : bouton « Images » dans la liste ci-dessus.</p>
   <label for="plName">Ajouter une playlist YouTube : nom</label>
   <input id="plName" type="text" placeholder="Musique du soir" autocomplete="off">
   <label for="plUrl">Lien ou identifiant de la playlist</label>
   <input id="plUrl" type="text" placeholder="https://www.youtube.com/playlist?list=PL…" autocomplete="off">
   <label class="check"><input id="plAuto" type="checkbox"> Lancer directement la lecture (1re vidéo)</label>
   <div id="plImgRow">
-    <label class="file-btn" for="plImg">Image de la bulle (facultatif)</label>
-    <input id="plImg" type="file" accept="image/*" style="display:none">
+    <label class="file-btn" for="plImg">Image(s) de la bulle (plusieurs = diaporama)</label>
+    <input id="plImg" type="file" accept="image/*" multiple style="display:none">
     <span id="plImgName">Aucune image</span>
   </div>
   <div class="actions" style="margin-top:10px;justify-content:flex-start"><button type="button" id="plAdd">Ajouter la playlist</button></div>
@@ -1228,8 +1244,8 @@
   <label for="lkUrl">Adresse</label>
   <input id="lkUrl" type="text" placeholder="https://…  ou  carnet.html" autocomplete="off">
   <div id="lkImgRow">
-    <label class="file-btn" for="lkImg">Image de la bulle (facultatif)</label>
-    <input id="lkImg" type="file" accept="image/*" style="display:none">
+    <label class="file-btn" for="lkImg">Image(s) de la bulle (plusieurs = diaporama)</label>
+    <input id="lkImg" type="file" accept="image/*" multiple style="display:none">
     <span id="lkImgName">Aucune image</span>
   </div>
   <div class="actions" style="margin-top:10px;justify-content:flex-start"><button type="button" id="lkAdd">Ajouter le lien</button></div>
@@ -1293,6 +1309,36 @@
   };
 
   // ---------- Bulles personnalisées (playlists) et bulles masquées ----------
+  // Images d'une bulle perso : `img` (une seule) ou `imgs` (plusieurs → diaporama dans la bulle)
+  const MAX_IMGS = 12;
+  function imgsOf(c) { return Array.isArray(c.imgs) && c.imgs.length ? c.imgs : (c.img ? [c.img] : []); }
+  function imgFields(arr) { arr = (arr || []).slice(0, MAX_IMGS); return arr.length > 1 ? { imgs: arr } : arr.length ? { img: arr[0] } : {}; }
+  function setImgs(c, arr) { delete c.img; delete c.imgs; Object.assign(c, imgFields(arr)); }
+  function applyBubbleSlides() {
+    const sec = (Number(store.get('bs-delay', '5')) || 5) * 2;   // secondes pour parcourir un diamètre
+    document.querySelectorAll('a.tile').forEach((tile, idx) => {
+      const tok = tile._slideTok = (tile._slideTok || 0) + 1;
+      const old = tile.querySelector('.orb-slides'); if (old) old.remove();
+      const imgs = tile._imgs, orb = tile.querySelector('.orb');
+      if (!imgs || imgs.length < 2 || !orb) return;
+      Promise.all(imgs.map(src => new Promise(res => {
+        const im = new Image();
+        im.onload = () => res({ src, a: Math.min(4, Math.max(0.3, (im.naturalWidth / im.naturalHeight) || 1)) });
+        im.onerror = () => res({ src, a: 1 }); im.src = src;
+      }))).then(list => {
+        if (tile._slideTok !== tok || !orb.isConnected) return;
+        let set = list.slice(), sum = set.reduce((t, x) => t + x.a, 0);
+        while (sum < 1.2) { set = set.concat(list); sum = set.reduce((t, x) => t + x.a, 0); }
+        const box = document.createElement('span'); box.className = 'orb-slides';
+        const strip = document.createElement('span'); strip.className = 'orb-strip';
+        set.concat(set).forEach(x => { const im = document.createElement('img'); im.src = x.src; im.alt = ''; im.draggable = false; strip.appendChild(im); });
+        const dur = sum * sec * (0.9 + Math.random() * 0.2);
+        strip.style.setProperty('--dur', dur + 's'); strip.style.setProperty('--off', (-Math.random() * dur) + 's');
+        if (idx % 2) strip.style.animationDirection = 'reverse';
+        box.appendChild(strip); orb.insertBefore(box, orb.firstChild);
+      });
+    });
+  }
   function readList(key) { try { const a = JSON.parse(store.get(key, '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
   // Adresse saisie → lien sûr (http, https, ou fichier voisin si le lanceur est lui-même ouvert en file://)
   function normalizeUrl(v) {
@@ -1356,7 +1402,8 @@
         + '<span class="tile-body"><span class="tile-top"><span class="ch-num">·</span></span><span class="ch-name"></span><span class="ch-sub"></span></span>';
       a.querySelector('.ch-name').textContent = c.name || (link ? linkHost(a.href) : 'Playlist');
       a.querySelector('.ch-sub').textContent = sub;
-      if (c.img) { a.classList.add('has-img'); a.style.setProperty('--img', 'url("' + c.img + '")'); }
+      const ims = imgsOf(c);
+      if (ims.length) { a.classList.add('has-img'); a.style.setProperty('--img', 'url("' + ims[0] + '")'); a._imgs = ims; }
       if (link) { anchorLk.insertAdjacentElement('afterend', a); anchorLk = a; }
       else { anchorPl.insertAdjacentElement('afterend', a); anchorPl = a; }
     });
@@ -1388,6 +1435,7 @@
     const top = tile.querySelector('.tile-top'); if (top) top.remove();
     tile.insertBefore(orb, tile.firstChild);
   });
+  applyBubbleSlides();
 
   // ---------- Horloge ----------
   function tick() {
@@ -1700,29 +1748,35 @@
     if (m) return m[1];
     return /^([A-Za-z0-9_-]{10,}|LL|WL)$/.test(v) ? v : '';
   }
-  function squareImage(file, size) {
+  function fitImage(file, h) {
     return new Promise((resolve, reject) => {
       const fr = new FileReader();
       fr.onload = e => {
         const im = new Image();
         im.onload = () => {
-          const m = Math.min(im.width, im.height), c = document.createElement('canvas');
-          c.width = c.height = size;
-          c.getContext('2d').drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, size, size);
-          resolve(c.toDataURL('image/jpeg', 0.85));
+          const k = Math.min(1, h / im.height, 960 / im.width), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(im.width * k)); c.height = Math.max(1, Math.round(im.height * k));
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.82));
         };
         im.onerror = reject; im.src = e.target.result;
       };
       fr.onerror = reject; fr.readAsDataURL(file);
     });
   }
-  let pendingImg = '';
+  async function bubbleImages(files, h) {
+    const out = [];
+    for (const f of Array.from(files || []).slice(0, MAX_IMGS)) { try { out.push(await fitImage(f, h)); } catch (err) {} }
+    return out;
+  }
+  const imgLabel = a => a.length === 0 ? 'Aucune image' : a.length === 1 ? '1 image' : a.length + ' images (diaporama)';
+  let pendingImg = [];
   document.getElementById('plImg').addEventListener('change', async (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (!f) return;
-    try { pendingImg = await squareImage(f, 320); document.getElementById('plImgName').textContent = f.name; }
-    catch (err) { pendingImg = ''; document.getElementById('plImgName').textContent = 'Image illisible'; }
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (!files.length) return;
+    pendingImg = await bubbleImages(files, 320);
+    document.getElementById('plImgName').textContent = pendingImg.length ? imgLabel(pendingImg) : 'Image illisible';
   });
   function renderVis() {
     const items = allTiles.filter(t => !t.classList.contains('tile-custom'))
@@ -1735,25 +1789,31 @@
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !draftHidden.has(it.id);
       cb.addEventListener('change', () => { if (cb.checked) draftHidden.delete(it.id); else draftHidden.add(it.id); });
       const cur = it.custom ? draftCustom.find(c => 'pl-' + c.id === it.id) : null;
-      if (cur && cur.img) { const th = document.createElement('img'); th.className = 'thumb'; th.src = cur.img; th.alt = ''; lab.append(cb, th); }
+      const ci = cur ? imgsOf(cur) : [];
+      if (ci.length) { const th = document.createElement('img'); th.className = 'thumb'; th.src = ci[0]; th.alt = ''; lab.append(cb, th); }
       else lab.append(cb);
-      lab.append(document.createTextNode(' ' + it.name + (it.custom ? ' (' + it.kind + ')' : '')));
+      lab.append(document.createTextNode(' ' + it.name + (it.custom ? ' (' + it.kind + (ci.length > 1 ? ', ' + ci.length + ' photos' : '') + ')' : '')));
       row.appendChild(lab);
       if (cur) {
         const acts = document.createElement('div'); acts.className = 'vis-actions';
-        const pick = document.createElement('button'); pick.type = 'button'; pick.textContent = 'Image';
+        const pick = document.createElement('button'); pick.type = 'button'; pick.textContent = ci.length ? 'Ajouter des images' : 'Images';
         pick.addEventListener('click', () => {
-          const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+          const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
           inp.addEventListener('change', async () => {
-            if (!inp.files[0]) return;
-            try { cur.img = await squareImage(inp.files[0], 320); renderVis(); } catch (err) { plMsg.textContent = 'Image illisible.'; }
+            if (!inp.files.length) return;
+            const added = await bubbleImages(inp.files, 320);
+            if (!added.length) { plMsg.textContent = 'Image illisible.'; return; }
+            const all = ci.concat(added);
+            setImgs(cur, all);
+            plMsg.textContent = all.length > MAX_IMGS ? 'Limite de ' + MAX_IMGS + ' images par bulle : les suivantes sont ignorées.' : '';
+            renderVis();
           });
           inp.click();
         });
         acts.appendChild(pick);
-        if (cur.img) {
-          const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Sans image';
-          no.addEventListener('click', () => { delete cur.img; renderVis(); });
+        if (ci.length) {
+          const no = document.createElement('button'); no.type = 'button'; no.textContent = ci.length > 1 ? 'Retirer les images' : 'Sans image';
+          no.addEventListener('click', () => { setImgs(cur, []); renderVis(); });
           acts.appendChild(no);
         }
         const del = document.createElement('button'); del.type = 'button'; del.textContent = 'Supprimer';
@@ -1767,28 +1827,28 @@
   document.getElementById('plAdd').addEventListener('click', () => {
     const list = parseListId(document.getElementById('plUrl').value);
     if (!list) { plMsg.textContent = 'Lien non reconnu : collez l\'adresse d\'une playlist (elle contient « list= »).'; return; }
-    draftCustom.push({ id: Date.now().toString(36), name: document.getElementById('plName').value.trim() || 'Playlist', list, auto: document.getElementById('plAuto').checked, img: pendingImg || undefined });
-    pendingImg = ''; document.getElementById('plImgName').textContent = 'Aucune image';
+    draftCustom.push({ id: Date.now().toString(36), name: document.getElementById('plName').value.trim() || 'Playlist', list, auto: document.getElementById('plAuto').checked, ...imgFields(pendingImg) });
+    pendingImg = []; document.getElementById('plImgName').textContent = 'Aucune image';
     document.getElementById('plName').value = ''; document.getElementById('plUrl').value = '';
     plMsg.textContent = 'Playlist ajoutée : cliquez sur Enregistrer pour l\'afficher.';
     renderVis();
   });
 
   const lkMsg = document.getElementById('lkMsg');
-  let pendingLinkImg = '';
+  let pendingLinkImg = [];
   document.getElementById('lkImg').addEventListener('change', async (e) => {
-    const f = e.target.files && e.target.files[0];
-    if (!f) return;
-    try { pendingLinkImg = await squareImage(f, 320); document.getElementById('lkImgName').textContent = f.name; }
-    catch (err) { pendingLinkImg = ''; document.getElementById('lkImgName').textContent = 'Image illisible'; }
+    const files = Array.from(e.target.files || []);
     e.target.value = '';
+    if (!files.length) return;
+    pendingLinkImg = await bubbleImages(files, 320);
+    document.getElementById('lkImgName').textContent = pendingLinkImg.length ? imgLabel(pendingLinkImg) : 'Image illisible';
   });
   document.getElementById('lkAdd').addEventListener('click', () => {
     const url = normalizeUrl(document.getElementById('lkUrl').value);
     if (!url) { lkMsg.textContent = 'Adresse non reconnue : indiquez un lien http(s) ou un fichier .html.'; return; }
     const name = document.getElementById('lkName').value.trim() || linkHost(url);
-    draftCustom.push({ id: Date.now().toString(36), name, url, img: pendingLinkImg || undefined });
-    pendingLinkImg = ''; document.getElementById('lkImgName').textContent = 'Aucune image';
+    draftCustom.push({ id: Date.now().toString(36), name, url, ...imgFields(pendingLinkImg) });
+    pendingLinkImg = []; document.getElementById('lkImgName').textContent = 'Aucune image';
     document.getElementById('lkName').value = ''; document.getElementById('lkUrl').value = '';
     lkMsg.textContent = 'Lien ajouté : cliquez sur Enregistrer pour l’afficher.';
     renderVis();
@@ -1799,9 +1859,9 @@
     draftHidden = new Set(HIDDEN);
     plMsg.textContent = '';
     lkMsg.textContent = 'Un nom de fichier .html seul pointe vers un fichier placé à côté du lanceur.';
-    pendingLinkImg = ''; document.getElementById('lkImgName').textContent = 'Aucune image';
+    pendingLinkImg = []; document.getElementById('lkImgName').textContent = 'Aucune image';
     bkMsg.textContent = '';
-    pendingImg = ''; document.getElementById('plImgName').textContent = 'Aucune image';
+    pendingImg = []; document.getElementById('plImgName').textContent = 'Aucune image';
     renderVis();
     jfInput.value = store.get('jellyfin-url');
     jfKeyInput.value = store.get('jellyfin-key');
@@ -1811,6 +1871,7 @@
     autoInput.checked = store.get('auto-featured', '1') === '1';
     disarmReset();
     idleInput.value = store.get('idle-delay', '5');
+    document.getElementById('bsDelay').value = store.get('bs-delay', '5');
     dialog.showModal();
     jfInput.focus();
   }
@@ -1824,6 +1885,7 @@
     store.set('ha-entities', haEntInput.value.trim());
     store.set('night-auto', nightInput.checked ? '1' : '0');
     store.set('idle-delay', idleInput.value);
+    store.set('bs-delay', document.getElementById('bsDelay').value);
     store.set('auto-featured', autoInput.checked ? '1' : '0');
     const hiddenOut = Array.from(draftHidden).filter(id => !id.startsWith('pl-') || draftCustom.some(c => 'pl-' + c.id === id));
     const beforeB = store.get('custom-bubbles', '[]') + '|' + store.get('hidden-tiles', '[]');
@@ -1836,6 +1898,7 @@
     }
     if (beforeB !== afterB) { location.reload(); return; }
     applyFeatured();
+    applyBubbleSlides();
     applyJellyfin();
     refreshHA();
     updateNight();
@@ -1845,7 +1908,7 @@
 
   // ---------- Sauvegarde : export / import JSON ----------
   const BK_KEYS = ['jellyfin-url', 'ha-entities', 'night-auto', 'idle-delay', 'auto-featured', 'custom-bubbles', 'hidden-tiles',
-    'pinned-rows', 'music-radios', 'music-shuffle', 'music-vol', 'music-last', 'wallpaper-url', 'wallpaper-dim', 'tile-usage-v1'];
+    'pinned-rows', 'music-radios', 'music-shuffle', 'music-vol', 'music-last', 'wallpaper-url', 'wallpaper-dim', 'tile-usage-v1', 'bs-delay'];
   const BK_SECRETS = ['jellyfin-key', 'ha-token'];
   const BK_JSON = ['custom-bubbles', 'hidden-tiles', 'pinned-rows', 'music-radios', 'music-last', 'tile-usage-v1'];
   const bkMsg = document.getElementById('bkMsg');
