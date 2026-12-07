@@ -155,6 +155,7 @@ canvas#c.mode-pan{ cursor:grab; }
 canvas#c.mode-comment{ cursor:crosshair; }
 canvas#c.mode-highlight{ cursor:crosshair; }
 canvas#c.mode-erase{ cursor:cell; }
+canvas#c.mode-hand{ cursor:crosshair; }
 canvas#c.panning{ cursor:grabbing !important; }
 
 .hl-row{ display:flex; gap:7px; margin-bottom:10px; }
@@ -392,6 +393,15 @@ canvas#c.mode-balloon{ cursor:crosshair; }
 .b-del:disabled{ opacity:.25; cursor:not-allowed; }
 .b-color:focus-visible, .b-name:focus-visible, .b-del:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 
+/* ---------- Cotes manuscrites ---------- */
+.h-row{ display:flex; align-items:center; gap:6px; padding:5px 7px; border:1px solid #ff2d9566; border-radius:8px; margin-bottom:5px; background:#0a1620; }
+.h-row b{ color:#ff2d95; font-family:var(--mono); font-size:12px; flex:none; }
+.h-row input.h-text{ flex:1; min-width:0; padding:4px 6px; border:1px solid var(--line); border-radius:5px; background:#0a1620; color:#ffe94d; font-family:var(--mono); font-size:13px; font-weight:700; }
+.h-row input.h-text:focus{ outline:none; border-color:#ff2d95; }
+.h-row .h-go{ background:none; border:none; color:var(--ink-dim); cursor:pointer; font-size:13px; padding:2px 5px; border-radius:4px; }
+.h-row .h-go:hover{ color:#ff2d95; }
+.btn.hand-btn.active{ background:#3a0f27; border-color:#ff2d95; color:#ff2d95; }
+
 /* ---------- Références multiples ---------- */
 canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
 .r-row{ display:flex; align-items:center; gap:6px; padding:5px 7px; border:1px solid var(--line); border-radius:8px; margin-bottom:5px; background:#0a1620; font-family:var(--mono); font-size:12px; }
@@ -555,6 +565,16 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       <button class="btn" id="bClearAllBtn" type="button" title="Supprimer toutes les bulles de cette photo">🗑 Effacer toutes les bulles (photo)</button>
     </div>
 
+    <div class="section">
+      <h2><span class="num">7</span>Cotes manuscrites</h2>
+      <p class="r-tip">Repérez les cotes <b>écrites à la main</b> sur la photo : cliquez dessus, saisissez la valeur lue. Elles s'affichent en rose/jaune fluo, bien distinctes des cotes mesurées.</p>
+      <button class="btn hand-btn" id="handBtn" disabled title="Marquer une cote manuscrite (T)">
+        ✎ Marquer une cote manuscrite<span class="kbd" style="margin-left:auto;">T</span>
+      </button>
+      <div id="handList"></div>
+      <button class="btn" id="handClearBtn" type="button">🗑 Effacer les cotes manuscrites (photo)</button>
+    </div>
+
     <div class="section" style="border-bottom:none; flex:0;">
       <h2><span class="num">#</span>Cotes relevées</h2>
     </div>
@@ -618,6 +638,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
         <div><span class="kbd">S</span> Surligneur</div>
         <div><span class="kbd">G</span> Gomme</div>
         <div><span class="kbd">B</span> Bullage (comptage) — <span class="kbd">1</span>…<span class="kbd">9</span> choisir la série, clic droit / <span class="kbd">Maj</span>+clic pour supprimer une bulle</div>
+        <div><span class="kbd">T</span> Cote manuscrite — clic = poser, glisser = déplacer, double-clic = modifier, <span class="kbd">Maj</span>+clic ou clic droit = supprimer</div>
         <div><span class="kbd">Tab</span> Masquer/afficher toutes les cotes</div>
         <div><span class="kbd">Échap</span> Désélectionner</div>
         <div><span class="kbd">Ctrl</span>+<span class="kbd">Z</span> Annuler la dernière cote (ou la dernière bulle en mode bullage)</div>
@@ -921,6 +942,141 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
     const hit = findBalloonAt(getPointerImagePos(e));
     if(hit) removeBalloon(hit);
   });
+
+  // ---------- Cotes manuscrites (valeurs écrites à la main sur la photo, mises en évidence) ----------
+  const handBtn = document.getElementById('handBtn');
+  const handListEl = document.getElementById('handList');
+  const handClearBtn = document.getElementById('handClearBtn');
+  const HAND_COLOR = '#ff2d95', HAND_FILL = '#ffe94d';
+  let handDims = []; // { id, x, y, text } (coord. image) pour la photo active
+  let nextHandId = 1;
+  let handHits = []; // zones cliquables (écran) recalculées à chaque draw()
+  let draggingHand = null;
+  calExtra.push(handBtn);
+
+  function handRadiusImg(){ return imgLoaded ? Math.max(8, img.width*0.010) : 14; }
+  // Dessine l'anneau + l'étiquette fluo. k = facteur d'épaisseur (1 à l'écran, échelle à l'export). Renvoie le rectangle de l'étiquette.
+  function drawHandShape(c2, x, y, r, text, k, alpha){
+    c2.save();
+    c2.globalAlpha = alpha;
+    c2.setLineDash([]);
+    c2.shadowColor = HAND_COLOR; c2.shadowBlur = 12*k;
+    c2.beginPath(); c2.arc(x, y, r, 0, Math.PI*2);
+    c2.fillStyle = 'rgba(255,233,77,.22)'; c2.fill();
+    c2.lineWidth = 6*k; c2.strokeStyle = 'rgba(13,28,40,.9)'; c2.stroke();
+    c2.shadowBlur = 0;
+    c2.lineWidth = 3.5*k; c2.strokeStyle = HAND_COLOR; c2.stroke();
+    const label = '✎ ' + (text || '…');
+    const fs = 14*k;
+    c2.font = '700 '+fs+'px "SFMono-Regular",Consolas,monospace';
+    const tw = c2.measureText(label).width, padX = 8*k, h = fs + 10*k;
+    const lx = x + r + 10*k, ly = y - h/2, w = tw + padX*2;
+    c2.beginPath(); c2.moveTo(x + r, y); c2.lineTo(lx, y);
+    c2.lineWidth = 3*k; c2.strokeStyle = HAND_COLOR; c2.stroke();
+    c2.shadowColor = HAND_COLOR; c2.shadowBlur = 10*k;
+    roundRect(c2, lx, ly, w, h, 6*k);
+    c2.fillStyle = HAND_FILL; c2.fill();
+    c2.shadowBlur = 0;
+    c2.lineWidth = 2.5*k; c2.strokeStyle = HAND_COLOR; c2.stroke();
+    c2.fillStyle = '#1a0a14'; c2.textAlign = 'left'; c2.textBaseline = 'middle';
+    c2.fillText(label, lx + padX, ly + h/2 + k);
+    c2.restore();
+    return { x:lx, y:ly, w:w, h:h };
+  }
+  function drawHandDims(){
+    if(!handDims.length) return;
+    const r = Math.max(11, handRadiusImg()*view.scale);
+    handDims.forEach(n=>{
+      const p = imgToScreen(n);
+      const lab = drawHandShape(ctx, p.x, p.y, r, n.text, 1, 1);
+      handHits.push({ n:n, cx:p.x, cy:p.y, r:r, lab:lab });
+    });
+  }
+  function drawHandGhost(){
+    if(!hoverImagePt) return;
+    const p = imgToScreen(hoverImagePt);
+    if(findHandAt(p.x, p.y)) return;
+    drawHandShape(ctx, p.x, p.y, Math.max(11, handRadiusImg()*view.scale), '', 1, 0.5);
+  }
+  function drawHandDimsOn(ectx, sc){
+    const r = Math.max(handRadiusImg(), 12*sc);
+    handDims.forEach(n=> drawHandShape(ectx, n.x, n.y, r, n.text, sc, 1));
+  }
+  function findHandAt(sx, sy){
+    for(let i = handHits.length-1; i >= 0; i--){
+      const h = handHits[i], l = h.lab;
+      if(Math.hypot(sx-h.cx, sy-h.cy) <= h.r + 4) return h;
+      if(sx>=l.x && sx<=l.x+l.w && sy>=l.y && sy<=l.y+l.h) return h;
+    }
+    return null;
+  }
+  function askHandValue(initial){
+    const v = prompt('Valeur de la cote manuscrite (telle qu\'elle est écrite sur la photo) :', initial || '');
+    return v===null ? null : v.trim();
+  }
+  function afterHandChange(){
+    renderHandPanel(); renderPhotoStrip(); draw(); markDirty(); scheduleAutosave();
+  }
+  function addHand(p){
+    const v = askHandValue('');
+    if(!v) return;
+    handDims.push({ id: nextHandId++, x: p.x, y: p.y, text: v });
+    afterHandChange();
+  }
+  function editHand(n){
+    const v = askHandValue(n.text);
+    if(v===null) return;
+    if(!v){ removeHand(n); return; }
+    n.text = v;
+    afterHandChange();
+  }
+  function removeHand(n){
+    handDims = handDims.filter(x=> x!==n);
+    afterHandChange();
+  }
+  function centerOnHand(n){
+    const r = stage.getBoundingClientRect();
+    view.ox = r.width/2 - n.x*view.scale;
+    view.oy = r.height/2 - n.y*view.scale;
+    draw();
+  }
+  function renderHandPanel(){
+    handListEl.innerHTML = '';
+    handClearBtn.disabled = !handDims.length;
+    if(!handDims.length){
+      const d = document.createElement('div');
+      d.className = 'empty-hint'; d.style.cssText = 'padding:10px 2px;text-align:left;';
+      d.textContent = 'Aucune cote manuscrite sur cette photo.';
+      handListEl.appendChild(d);
+      return;
+    }
+    handDims.forEach((n, i)=>{
+      const row = document.createElement('div');
+      row.className = 'h-row';
+      row.innerHTML = '<b>✎'+(i+1)+'</b><input type="text" class="h-text" maxlength="40" title="Valeur lue sur la photo"><button type="button" class="h-go" title="Centrer la vue dessus">⌖</button><button type="button" class="b-del" title="Supprimer">×</button>';
+      const inp = row.querySelector('.h-text');
+      inp.value = n.text;
+      inp.addEventListener('input', ()=>{ n.text = inp.value; draw(); markDirty(); scheduleAutosave(); });
+      inp.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); inp.blur(); } });
+      row.querySelector('.h-go').addEventListener('click', ()=> centerOnHand(n));
+      row.querySelector('.b-del').addEventListener('click', ()=> removeHand(n));
+      handListEl.appendChild(row);
+    });
+  }
+  handBtn.addEventListener('click', ()=> setMode(mode==='hand' ? null : 'hand'));
+  handClearBtn.addEventListener('click', ()=>{
+    if(!handDims.length) return;
+    if(!confirm('Supprimer les '+handDims.length+' cote(s) manuscrite(s) de cette photo ? Cette action est irréversible.')) return;
+    handDims = [];
+    afterHandChange();
+  });
+  canvas.addEventListener('contextmenu', e=>{
+    if(mode!=='hand' || !imgLoaded) return;
+    e.preventDefault();
+    const r = canvas.getBoundingClientRect();
+    const hit = findHandAt(e.clientX - r.left, e.clientY - r.top);
+    if(hit) removeHand(hit.n);
+  });
   let highlights = []; // { id, color, width(image px), points:[{x,y},...] }
   let activeStroke = null;
   let nextHighlightId = 1;
@@ -1095,7 +1251,8 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
         measurements: [],
         comments: [],
         highlights: [],
-        balloons: []
+        balloons: [],
+        handDims: []
       };
       session.push(entry);
       if(firstNewId===null) firstNewId = entry.id;
@@ -1194,6 +1351,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
     highlightBtn.classList.toggle('active', m==='highlight');
     eraserBtn.classList.toggle('active', m==='erase');
     balloonBtn.classList.toggle('active', m==='balloon');
+    handBtn.classList.toggle('active', m==='hand');
     canvas.className = m ? 'mode-'+m : '';
     if(m==='calib') hintBar.innerHTML = "Cote de référence : saisissez la longueur réelle à gauche, puis cliquez les <b>deux extrémités</b> de la cote connue. <span class='kbd'>Échap</span> pour annuler.";
     else if(m==='h') hintBar.innerHTML = "Mode <b>horizontal</b> : cliquez un point, puis un second — la distance horizontale sera cotée. <span class='kbd'>V</span> vertical • <span class='kbd'>L</span> libre • <b>glissez l'étiquette</b> d'une cote pour décaler sa ligne de cote";
@@ -1206,6 +1364,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
     else if(m==='highlight') hintBar.innerHTML = "Mode <b>surligneur</b> : maintenez le clic et tracez pour marquer une zone à checker. Maintenez <span class='kbd'>Maj</span> (ou activez « Surligner horizontalement ») pour contraindre le trait à l'horizontale.";
     else if(m==='erase') hintBar.innerHTML = "Mode <b>gomme</b> : maintenez le clic et passez sur un surlignage pour l'effacer (entièrement ou en partie).";
     else if(m==='balloon') hintBar.innerHTML = "Mode <b>bullage</b> : cliquez pour poser une bulle numérotée dans la série active. Touches <span class='kbd'>1</span>…<span class='kbd'>9</span> pour changer de série • glissez une bulle pour la déplacer • clic droit ou <span class='kbd'>Maj</span>+clic pour la supprimer • <span class='kbd'>Ctrl</span>+<span class='kbd'>Z</span> annule la dernière.";
+    else if(m==='hand') hintBar.innerHTML = "Mode <b>cote manuscrite</b> : cliquez sur une cote écrite à la main, puis saisissez la valeur lue. Glissez pour déplacer • double-clic pour modifier • <span class='kbd'>Maj</span>+clic ou clic droit pour supprimer.";
     else hintBar.innerHTML = "Molette pour zoomer • choisissez un mode de mesure ci-contre, ou appuyez sur <span class='kbd'>?</span> pour voir tous les raccourcis. Glissez l'étiquette ou la ligne d'une cote pour la décaler (double-clic sur l'étiquette = recentrer).";
     draw();
   }
@@ -1216,8 +1375,8 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
 
   // ---------- Raccourcis clavier ----------
   // Lettre -> mode. Ignorés si le focus est dans un champ de saisie, ou si le bouton correspondant est désactivé.
-  const keyToMode = { h:'h', v:'v', l:'free', p:'pan', c:'calib', m:'comment', s:'highlight', g:'erase', b:'balloon', a:'calibang', q:'calibquad' };
-  const modeButtonEl = { h:modeBtns.h, v:modeBtns.v, free:modeBtns.free, pan:modeBtns.pan, calib:calibBtn, comment:commentBtn, highlight:highlightBtn, erase:eraserBtn, balloon:balloonBtn, calibang:angBtn, calibquad:quadBtn };
+  const keyToMode = { h:'h', v:'v', l:'free', p:'pan', c:'calib', m:'comment', s:'highlight', g:'erase', b:'balloon', t:'hand', a:'calibang', q:'calibquad' };
+  const modeButtonEl = { h:modeBtns.h, v:modeBtns.v, free:modeBtns.free, pan:modeBtns.pan, calib:calibBtn, comment:commentBtn, highlight:highlightBtn, erase:eraserBtn, balloon:balloonBtn, hand:handBtn, calibang:angBtn, calibquad:quadBtn };
   let spaceHeldPrevMode = null; // mode restauré au relâchement de la barre d'espace (pan temporaire)
   let annotationsHidden = false; // Tab : masque cotes/réf/surlignages/commentaires pour voir la photo "propre"
   function setAnnotationsHidden(v){
@@ -1571,6 +1730,19 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
         return;
       }
     }
+    if(mode==='hand'){
+      if(e.button!==0) return;
+      const hh = findHandAt(sx0, sy0);
+      if(hh && e.shiftKey){ removeHand(hh.n); return; }
+      const ph = getPointerImagePos(e);
+      if(hh){
+        draggingHand = { n:hh.n, dx:hh.n.x-ph.x, dy:hh.n.y-ph.y, moved:false, sx:e.clientX, sy:e.clientY };
+        canvas.setPointerCapture(e.pointerId);
+        return;
+      }
+      addHand(ph);
+      return;
+    }
     if(mode==='highlight'){
       const p = getPointerImagePos(e);
       activeStroke = { id: nextHighlightId++, color: highlightColor, width: highlightWidthPx(), points:[p] };
@@ -1649,6 +1821,16 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       draw();
       return;
     }
+    if(draggingHand){
+      if(!draggingHand.moved && Math.hypot(e.clientX-draggingHand.sx, e.clientY-draggingHand.sy) < 3) return;
+      const pm = getPointerImagePos(e);
+      draggingHand.moved = true;
+      draggingHand.n.x = pm.x + draggingHand.dx;
+      draggingHand.n.y = pm.y + draggingHand.dy;
+      hoverImagePt = pm;
+      draw();
+      return;
+    }
     if(draggingBalloon){
       if(!draggingBalloon.moved && Math.hypot(e.clientX-draggingBalloon.sx, e.clientY-draggingBalloon.sy) < 3) return;
       const pm = getPointerImagePos(e);
@@ -1694,6 +1876,13 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       if(dimMoved){ markDirty(); scheduleAutosave(); }
       draw();
     }
+    if(draggingHand){
+      try{ canvas.releasePointerCapture(e.pointerId); }catch(err){}
+      const handMoved = draggingHand.moved;
+      draggingHand = null;
+      if(handMoved){ markDirty(); scheduleAutosave(); }
+      draw();
+    }
     if(draggingBalloon){
       try{ canvas.releasePointerCapture(e.pointerId); }catch(err){}
       const wasMoved = draggingBalloon.moved;
@@ -1720,6 +1909,11 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
   // Double-clic sur l'étiquette d'une cote : la remet à sa place d'origine (sans décalage, centrée)
   canvas.addEventListener('dblclick', e=>{
     if(!imgLoaded || annotationsHidden) return;
+    {
+      const rh = canvas.getBoundingClientRect();
+      const hh = findHandAt(e.clientX - rh.left, e.clientY - rh.top);
+      if(hh && (mode===null || mode==='hand')){ editHand(hh.n); return; }
+    }
     if(!(mode===null || mode==='h' || mode==='v' || mode==='free')) return;
     const r = canvas.getBoundingClientRect();
     const dh = findDimHit(e.clientX - r.left, e.clientY - r.top, false);
@@ -2062,6 +2256,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
     entry.comments = comments.map(c=>({ id:c.id, x:c.x, y:c.y, text:c.text, color:c.color, grayed:c.grayed, locked:c.locked, todos: Array.isArray(c.todos) ? c.todos.map(t=>({...t})) : [] }));
     entry.highlights = highlights.map(h=>({ id:h.id, color:h.color, width:h.width, points:h.points.map(p=>({x:p.x,y:p.y})) }));
     entry.balloons = balloons.map(b=>({...b}));
+    entry.handDims = handDims.map(n=>({...n}));
   }
 
   function loadSessionEntryIntoView(entry, cb){
@@ -2087,6 +2282,9 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       draggingBalloon = null;
       balloons = Array.isArray(entry.balloons) ? entry.balloons.map(b=>({...b})) : [];
       nextBalloonId = balloons.reduce((m,x)=> Math.max(m,(x.id||0)+1), 1);
+      draggingHand = null;
+      handDims = Array.isArray(entry.handDims) ? entry.handDims.map(n=>({...n})) : [];
+      nextHandId = handDims.reduce((m,x)=> Math.max(m,(x.id||0)+1), 1);
       [calibBtn, realLenInput, unitSelect, commentBtn, highlightBtn, eraserBtn, exportPngBtn, balloonBtn, ...calExtra].forEach(el=>el.disabled=false);
       Object.values(modeBtns).forEach(b=>b.disabled = !calibration);
       calibApplyAllBtn.disabled = !calibration;
@@ -2099,6 +2297,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       resizeCanvas();
       fitToScreen();
       renderBalloonPanel();
+      renderHandPanel();
       renderPhotoStrip();
       if(cb) cb();
     };
@@ -2130,6 +2329,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       clearCommentsDOM();
       highlights = []; activeStroke = null;
       balloons = []; draggingBalloon = null;
+      handDims = []; draggingHand = null;
       dropZone.style.display = 'flex';
       statusPill.textContent = 'Aucune image chargée';
       calibStatus.className = 'calib-status';
@@ -2141,6 +2341,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       setMode(null);
       draw();
       renderBalloonPanel();
+      renderHandPanel();
       renderPhotoStrip();
       return;
     }
@@ -2187,6 +2388,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       const nCom = p.id===activePhotoId ? comments.length : (p.comments||[]).length;
       const nHl = p.id===activePhotoId ? highlights.length : (p.highlights||[]).length;
       const nBal = balloonsOfPhoto(p).length;
+      const nHand = p.id===activePhotoId ? handDims.length : (p.handDims||[]).length;
       t.innerHTML = `
         <img src="${p.image}" alt="">
         <span class="t-idx">${idx+1}</span>
@@ -2195,6 +2397,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
           ${nCom ? `<span class="t-badge c" title="${nCom} commentaire(s)">💬${nCom}</span>` : ''}
           ${nHl ? `<span class="t-badge" style="background:#f6c945" title="${nHl} surlignage(s)">🖍${nHl}</span>` : ''}
           ${nBal ? `<span class="t-badge" style="background:#ff5c5c;color:#fff" title="${nBal} bulle(s)">●${nBal}</span>` : ''}
+          ${nHand ? `<span class="t-badge" style="background:#ff2d95;color:#fff" title="${nHand} cote(s) manuscrite(s)">✎${nHand}</span>` : ''}
         </div>
         <button type="button" class="t-del" title="Retirer de la session">×</button>
       `;
@@ -2249,7 +2452,8 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
         const nComP = p.id===activePhotoId ? comments.length : (p.comments||[]).length;
         const nHlP = p.id===activePhotoId ? highlights.length : (p.highlights||[]).length;
         const nBalP = balloonsOfPhoto(p).length;
-        if((nMeasP+nComP+nHlP+nBalP)>0 && !confirm('Cette photo contient des cotes, commentaires ou surlignages. La retirer de la session ? Cette action est irréversible.')) return;
+        const nHandP = p.id===activePhotoId ? handDims.length : (p.handDims||[]).length;
+        if((nMeasP+nComP+nHlP+nBalP+nHandP)>0 && !confirm('Cette photo contient des cotes, commentaires ou surlignages. La retirer de la session ? Cette action est irréversible.')) return;
         deletePhoto(p.id);
       });
       sessionStrip.appendChild(t);
@@ -2305,7 +2509,8 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
         measurements: p.measurements,
         comments: p.comments,
         highlights: p.highlights,
-        balloons: Array.isArray(p.balloons) ? p.balloons : []
+        balloons: Array.isArray(p.balloons) ? p.balloons : [],
+        handDims: Array.isArray(p.handDims) ? p.handDims : []
       }))
     };
   }
@@ -2344,7 +2549,8 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
         measurements: Array.isArray(p.measurements) ? p.measurements : [],
         comments: Array.isArray(p.comments) ? p.comments : [],
         highlights: Array.isArray(p.highlights) ? p.highlights : [],
-        balloons: Array.isArray(p.balloons) ? p.balloons : []
+        balloons: Array.isArray(p.balloons) ? p.balloons : [],
+        handDims: Array.isArray(p.handDims) ? p.handDims : []
       }));
       activePhotoId = null;
       const wanted = session[0]; // (activePhotoId from file doesn't map to new ids, always start on first)
@@ -2497,7 +2703,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
     ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
     ctx.clearRect(0,0,r.width,r.height);
     updateAllCommentPositions();
-    if(!imgLoaded){ checkboxHitboxes = []; dimHits = []; return; }
+    if(!imgLoaded){ checkboxHitboxes = []; dimHits = []; handHits = []; return; }
 
     ctx.save();
     ctx.translate(view.ox, view.oy);
@@ -2508,6 +2714,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
 
     checkboxHitboxes = [];
     dimHits = [];
+    handHits = [];
     if(!annotationsHidden){
       drawHighlights();
 
@@ -2529,6 +2736,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       });
 
       drawBalloons();
+      drawHandDims();
     }
 
     // pending first point + rubber band
@@ -2558,6 +2766,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
     }
 
     if(mode==='balloon' && hoverImagePt && !draggingBalloon && !isPanning) drawBalloonGhost();
+    if(mode==='hand' && hoverImagePt && !draggingHand && !isPanning && !annotationsHidden) drawHandGhost();
 
     if(mode==='erase' && hoverImagePt){
       const c = imgToScreen(hoverImagePt);
@@ -2936,6 +3145,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
       drawDimensionLineOn(ectx, m.p1, m.p2, val, col, false, s, m.off, m.t);
     });
     drawBalloonsOn(ectx, s);
+    drawHandDimsOn(ectx, s);
     drawCommentsOn(ectx, s);
     drawBalloonLegendOn(ectx, s);
 
@@ -3017,6 +3227,7 @@ canvas#c.mode-calibang, canvas#c.mode-calibquad{ cursor:crosshair; }
   });
 
   renderBalloonPanel();
+  renderHandPanel();
   resizeCanvas();
   tryRestoreAutosave();
 })();
