@@ -41,7 +41,6 @@
     background:
       repeating-linear-gradient(180deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px),
       radial-gradient(120% 90% at 50% -10%, #171b22 0%, var(--bg-1) 45%, var(--bg-0) 100%);
-    background-attachment: fixed;
     overflow-x: hidden;
     isolation: isolate;
   }
@@ -68,7 +67,6 @@
       radial-gradient(42vw 42vw at 95% 10%, rgba(255,138,43,0.28), transparent 70%),
       radial-gradient(46vw 46vw at 15% 100%, rgba(139,107,255,0.30), transparent 70%),
       radial-gradient(40vw 40vw at 100% 95%, rgba(45,212,191,0.22), transparent 70%);
-    filter: blur(40px);
   }
   #focusGlow {
     position: fixed; inset: 0; z-index: -1;
@@ -218,7 +216,6 @@
     background:
       radial-gradient(120% 140% at 0% 0%, var(--tint), transparent 60%),
       linear-gradient(160deg, rgba(24,28,36,0.82), rgba(12,14,19,0.82));
-    backdrop-filter: blur(10px);
     border: 1px solid rgba(255,255,255,0.07);
     border-radius: 16px;
     text-decoration: none;
@@ -321,14 +318,10 @@
     width: 6px; height: 6px;
     border-radius: 50%;
     background: #ff3b4a;
-    box-shadow: 0 0 0 0 rgba(255,59,74,0.7);
-    animation: pulse 1.8s infinite;
+    box-shadow: 0 0 6px 1px rgba(255,59,74,0.7);
+    animation: pulse 1.8s ease-in-out infinite;
   }
-  @keyframes pulse {
-    0%   { box-shadow: 0 0 0 0 rgba(255,59,74,0.7); }
-    70%  { box-shadow: 0 0 0 7px rgba(255,59,74,0); }
-    100% { box-shadow: 0 0 0 0 rgba(255,59,74,0); }
-  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
   .ch-name {
     font-family: "Space Grotesk", sans-serif;
     font-weight: 700;
@@ -407,8 +400,8 @@
     position: absolute;
     width: 60%; aspect-ratio: 1;
     border-radius: 50%;
-    filter: blur(30px);
     opacity: 0.55;
+    will-change: transform;
   }
   .ambient i:nth-child(1) { background: radial-gradient(circle, #ff3b3b, transparent 65%); right: -15%; bottom: -55%; animation: drift1 16s ease-in-out infinite alternate; }
   .ambient i:nth-child(2) { background: radial-gradient(circle, #ff8a2b, transparent 65%); right: 20%; top: -60%; opacity: 0.3; animation: drift2 22s ease-in-out infinite alternate; }
@@ -654,15 +647,15 @@
     background:
       radial-gradient(circle at 30% 22%, rgba(255,255,255,0.30), transparent 36%),
       radial-gradient(circle at 50% 65%, color-mix(in srgb, var(--accent) 40%, transparent), color-mix(in srgb, var(--accent) 10%, transparent) 72%),
-      rgba(10,12,18,0.42);
+      rgba(10,12,18,0.62);
     border: 1px solid color-mix(in srgb, var(--accent) 55%, rgba(255,255,255,0.2));
     box-shadow: inset 0 -14px 30px -12px color-mix(in srgb, var(--accent) 60%, transparent),
                 0 16px 30px -14px rgba(0,0,0,0.75), 0 0 34px -10px color-mix(in srgb, var(--accent) 60%, transparent);
-    backdrop-filter: blur(6px);
-    animation: bob 7s ease-in-out infinite; animation-delay: var(--delay, 0s);
     transition: scale 0.25s cubic-bezier(.2,.8,.2,1), box-shadow 0.25s ease, width 0.4s ease, height 0.4s ease;
   }
   @keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+  /* Éco : seule la bulle sélectionnée flotte (avant : toutes, en permanence) */
+  a.tile:hover .orb, a.tile:focus .orb { animation: bob 7s ease-in-out infinite; }
   a.tile:hover .orb, a.tile:focus .orb {
     scale: 1.1;
     box-shadow: 0 0 0 3px var(--accent), inset 0 -14px 30px -12px color-mix(in srgb, var(--accent) 60%, transparent),
@@ -684,7 +677,7 @@
   a.tile.has-error { border-color: transparent; }
   a.tile.has-error .orb { border-color: #ef3b4a; box-shadow: 0 0 0 2px #ef3b4a, 0 0 30px -6px #ef3b4a; }
   @media (max-width: 900px) { :root { --base: 118px; } .grid > a.tile.featured { --d: calc(var(--base) * 1.2); } }
-  @media (prefers-reduced-motion: reduce) { .orb { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .orb, a.tile:hover .orb, a.tile:focus .orb { animation: none; } }
 
   /* ---------- Mode compact (tient sans défilement) ---------- */
   a.tile, .grid > a.tile, .grid > a.tile.featured, .grid > a.tile:not(.featured) { margin-bottom: var(--ovl, 0px); }
@@ -746,7 +739,7 @@
   .idle-inner { position: relative; z-index: 1; }
 
   body.sleeping .pin, body.sleeping .hide-btn { display: none; }
-  body.sleeping a.tile { pointer-events: none; }
+  body.sleeping a.tile { pointer-events: none; transform-origin: 50% 0; will-change: translate, scale; }
   body.sleeping footer { opacity: 0.15; }
   body.sleeping .title-block p { opacity: 0.4; }
   footer { transition: opacity 1.2s ease; }
@@ -2403,7 +2396,9 @@
   const ease = k => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
 
   function sleepFrame(ms) {
-    const grid = document.querySelector('.grid');
+    // Éco : en veille stable, ~30 images/s suffisent (avant : 60, avec recalcul de mise en page à chaque image)
+    if (sleeping && sleep.k >= 1 && sleep.last && ms - sleep.last < 33) { sleep.raf = requestAnimationFrame(sleepFrame); return; }
+    const grid = sleep.grid || (sleep.grid = document.querySelector('.grid'));
     const W = grid.clientWidth, H = grid.clientHeight, m = Math.min(W, H);
     const dt = sleep.last ? Math.min(0.1, (ms - sleep.last) / 1000) : 0;
     sleep.last = ms;
@@ -2423,10 +2418,11 @@
       const sx = W * 0.085, sy = H * 0.1;
       const cx = CORNERS[b.corner][0] * W + b.ox * sx + Math.sin(t * b.fx + b.px) * sx * 0.9;
       const cy = CORNERS[b.corner][1] * H + b.oy * sy + Math.cos(t * b.fy + b.py) * sy * 0.9;
-      const dd = Math.min(b.bd * 0.72, m * 0.2) * (1 + 0.12 * Math.sin(t * b.fp + b.pp));
-      const x = b.bx + (cx - dd / 2 - b.bx) * e, y = b.by + (cy - dd / 2 - b.by) * e;
-      b.t.style.left = x + 'px'; b.t.style.top = y + 'px';
-      b.t.style.setProperty('--d', (b.bd + (dd - b.bd) * e) + 'px');
+      const dd = Math.min(b.bd * 0.72, m * 0.2);
+      // translate/scale = animation composée par le GPU, sans recalcul de mise en page (avant : left/top/--d à chaque image)
+      b.t.style.translate = ((cx - dd / 2 - b.bx) * e) + 'px ' + ((cy - dd / 2 - b.by) * e) + 'px';
+      b.t.style.scale = String(1 + 0.12 * Math.sin(t * b.fp + b.pp));
+      if (b.e !== e) { b.e = e; b.t.style.setProperty('--d', (b.bd + (dd - b.bd) * e) + 'px'); }
     });
     if (!sleeping && sleep.k <= 0) { stopSleepAnim(); return; }
     if (reduceMotion && sleeping && sleep.k >= 1) { sleep.raf = 0; return; }
@@ -2434,6 +2430,7 @@
   }
   function stopSleepAnim() {
     sleep.raf = 0; waking = false;
+    sleep.items.forEach(b => { b.t.style.translate = ''; b.t.style.scale = ''; });
     document.body.classList.remove('sleeping');
     layoutBubbles();
   }
@@ -3032,15 +3029,16 @@
 
   // ---------- Démarrage ----------
   tick();
-  setInterval(tick, 15000);
+  setInterval(() => { if (!document.hidden) tick(); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); refreshWeather(); } });
   applyJellyfin();
   refreshHA();
-  setInterval(refreshHA, 60 * 1000);
+  setInterval(() => { if (!document.hidden) refreshHA(); }, 60 * 1000);
   renderAllUsage();
   applyFeatured();
   setInterval(() => { renderAllUsage(); applyFeatured(); }, 60 * 60 * 1000);
   refreshWeather();
-  setInterval(refreshWeather, 15 * 60 * 1000);
+  setInterval(() => { if (!document.hidden) refreshWeather(); }, 15 * 60 * 1000);
   resetIdle();
   window.addEventListener('resize', () => { if (tiles.includes(document.activeElement)) onTileFocus(document.activeElement); });
   try { if (sessionStorage.getItem('edit-mode') === '1') setEditing(true); } catch (e) {}
