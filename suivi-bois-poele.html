@@ -32,6 +32,7 @@ input[type=checkbox]{width:18px;height:18px;padding:0}
 button{cursor:pointer;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 button.sec{background:transparent;color:var(--tx);border-color:var(--line);font-weight:500}
 button.x{padding:2px 8px;background:transparent;color:var(--warn);border-color:var(--line)}
+button.x.e{color:var(--tx)}
 .quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .quick button{flex:1;min-width:84px;background:transparent;color:var(--acc);border-color:var(--acc)}
 .quick button:active{background:var(--acc);color:#fff}
@@ -171,6 +172,9 @@ const SET=[['product','Produit','text',''],['bagPrice','Prix du sac','number','�
 
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.settings&&j.settings.product==='Woodstock densifié Ø 8,5 XL')j.settings.product=DEF.product;if(j)return{settings:{...DEF,...j.settings},purchases:j.purchases||[],usage:j.usage||[],wx:j.wx||{}}}catch(e){}return{settings:{...DEF},purchases:[],usage:[],wx:{}}}
 let S=load();
+let EDIT=null;
+const esc=t=>String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+const unitKg=u=>u==='bag'?S.settings.bagKg:u==='log'?S.settings.bagKg/S.settings.logsBag:1;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 
 const iso=d=>{const z=new Date(d.getTime()-d.getTimezoneOffset()*60000);return z.toISOString().slice(0,10)};
@@ -228,9 +232,13 @@ function compute(){
 function kpi(l,v,sub,cls=''){return `<div class="kpi"><div class="k-l"><img src="${FAV}" alt="">${l}</div><div class="k-v ${cls}">${v}</div>${sub?`<div class="k-s">${sub}</div>`:''}</div>`}
 function dual(l,a,b,sub){const d=S.settings.disc;return `<div class="kpi"><div class="k-l"><img src="${FAV}" alt="">${l}</div><div class="k-v">${a}</div><div class="k-v alt">${b}</div><div class="k-s">sans remise / avec −${nf(d,0)} % ${sub?'· '+sub:''}</div></div>`}
 
+function endDate(c){
+  if(c.daysLeft==null||!(c.stock>0))return null;
+  return new Date(addDays(today(),Math.floor(c.daysLeft))+'T12:00:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short',year:'numeric'});
+}
 function renderKPI(c){
   const s=c.s,K=[];
-  K.push(kpi('Stock restant',nf(c.stock,0)+' kg',`${nf(c.stock/s.bagKg,1)} sacs · ≈ ${nf(c.stock/(s.bagKg/s.logsBag),0)} bûches`+(c.daysLeft!=null?` · ≈ ${nf(c.daysLeft,0)} j au rythme actuel`:''),c.stock<s.bagKg*s.warnBags?'warn':''));
+  K.push(kpi('Stock restant',nf(c.stock,0)+' kg',`${nf(c.stock/s.bagKg,1)} sacs · ≈ ${nf(c.stock/(s.bagKg/s.logsBag),0)} bûches`+(c.daysLeft!=null&&c.stock>0?` · ≈ ${nf(c.daysLeft,0)} j au rythme actuel${endDate(c)?' → fin vers le '+endDate(c):''}`:''),c.stock<s.bagKg*s.warnBags?'warn':''));
   K.push(kpi('Consommé',nf(c.used,0)+' kg',`${nf(c.used/s.bagKg,1)} sacs`+(c.perDay!=null?` · ${nf(c.perDay,2)} kg/j de moyenne`:'')));
   K.push(kpi('Rythme (14 derniers jours)',c.rate!=null?nf(c.rate,2)+' kg/j':'—',c.fc!=null?`Prévision 7 j : ≈ ${nf(c.fc,0)} kg`:'Prévision 7 j : besoin de la météo'));
   K.push(kpi('Sensibilité météo',c.ratio!=null?nf(c.ratio,3)+' kg/DJU':'—',c.reg?`corrélation r = ${nf(c.reg.r,2)} (R² ${nf(c.reg.r*c.reg.r,2)})`:'données insuffisantes'));
@@ -326,6 +334,39 @@ function renderCharts(c){
 }
 
 /* ---------- tableaux ---------- */
+function editRowU(u){
+  return `<tr><td colspan="5"><div class="row">
+<label>Date<input type="date" id="e-date" value="${u.date}"></label>
+<label>Quantité<input type="number" id="e-q" step="any" min="0" value="${Math.round(u.kg*1000)/1000}" style="width:80px"></label>
+<label>Unité<select id="e-unit" data-prev="kg"><option value="kg">kg</option><option value="bag">sacs</option><option value="log">bûches</option></select></label>
+<label>T°<input type="number" id="e-t" step="0.1" value="${typeof u.t==='number'?u.t:''}" placeholder="auto" style="width:70px"></label>
+<label>Note<input type="text" id="e-note" value="${esc(u.note)}" style="width:110px"></label>
+<button data-se="1">OK</button><button class="sec" data-ce="1">Annuler</button></div></td></tr>`;
+}
+function editRowP(p){
+  return `<tr><td colspan="5"><div class="row">
+<label>Date<input type="date" id="e-date" value="${p.date}"></label>
+<label>Sacs<input type="number" id="e-bags" step="any" min="0" value="${p.bags}" style="width:70px"></label>
+<label>Prix/sac (€)<input type="number" id="e-price" step="0.01" value="${p.price}" style="width:90px"></label>
+<label>Remise<span style="display:flex;gap:6px;align-items:center;height:34px"><input type="checkbox" id="e-disc"${p.disc?' checked':''}><span>−${nf(S.settings.disc,0)} %</span></span></label>
+<button data-se="1">OK</button><button class="sec" data-ce="1">Annuler</button></div></td></tr>`;
+}
+function saveEdit(){
+  if(!EDIT)return;
+  const d=$('#e-date').value;if(!d)return;
+  if(EDIT.k==='u'){
+    const u=S.usage.find(x=>x.id===EDIT.id);if(!u){EDIT=null;render();return}
+    const q=parseFloat($('#e-q').value);if(!(q>0))return;
+    const t=parseFloat($('#e-t').value);
+    u.date=d;u.kg=q*unitKg($('#e-unit').value);u.note=$('#e-note').value.trim();
+    if(isFinite(t))u.t=t;else delete u.t;
+  }else{
+    const p=S.purchases.find(x=>x.id===EDIT.id);if(!p){EDIT=null;render();return}
+    const b=parseFloat($('#e-bags').value),pr=parseFloat($('#e-price').value);if(!(b>0)||!(pr>=0))return;
+    p.date=d;p.bags=b;p.price=pr;p.disc=$('#e-disc').checked;
+  }
+  EDIT=null;save();render();
+}
 function renderTables(c){
   const s=c.s,m={};
   c.dates.forEach(d=>{const k=d.slice(0,7);(m[k]=m[k]||{kg:0,ts:[]}).kg+=c.ubd[d]});
@@ -333,9 +374,9 @@ function renderTables(c){
   const ks=Object.keys(m).sort().reverse();
   $('#monthly').innerHTML=`<tr><th>Mois</th><th>kg</th><th>Sacs</th><th>T° moy.</th><th>Coût</th><th>Avec −${nf(s.disc,0)} %</th></tr>`+(ks.length?ks.map(k=>{const v=m[k],b=v.kg/s.bagKg,t=v.ts.length?v.ts.reduce((a,b)=>a+b,0)/v.ts.length:null;return `<tr><td>${k.slice(5)}/${k.slice(0,4)}</td><td>${nf(v.kg,1)}</td><td>${nf(b,1)}</td><td>${t!==null?nf(t,1)+'°':'—'}</td><td>${eur(b*s.bagPrice)}</td><td>${eur(b*s.bagPrice*(1-s.disc/100))}</td></tr>`}).join(''):'<tr><td colspan="6">—</td></tr>');
   const us=[...S.usage].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,150);
-  $('#t-usage').innerHTML=`<tr><th>Date</th><th>kg</th><th>T°</th><th>Note</th><th></th></tr>`+(us.length?us.map(u=>{const t=tempOf(u.date);return `<tr><td>${dm(u.date)}/${u.date.slice(0,4)}</td><td>${nf(u.kg,2)}</td><td>${t!==null?nf(t,1)+'°':'—'}</td><td style="text-align:left">${(u.note||'').replace(/</g,'&lt;')}</td><td><button class="x" data-du="${u.id}">✕</button></td></tr>`}).join(''):'<tr><td colspan="5">—</td></tr>');
+  $('#t-usage').innerHTML=`<tr><th>Date</th><th>kg</th><th>T°</th><th>Note</th><th></th></tr>`+(us.length?us.map(u=>{if(EDIT&&EDIT.k==='u'&&EDIT.id===u.id)return editRowU(u);const t=tempOf(u.date);return `<tr><td>${dm(u.date)}/${u.date.slice(0,4)}</td><td>${nf(u.kg,2)}</td><td>${t!==null?nf(t,1)+'°':'—'}</td><td style="text-align:left">${(u.note||'').replace(/</g,'&lt;')}</td><td style="white-space:nowrap"><button class="x e" data-eu="${u.id}" title="Modifier">✎</button> <button class="x" data-du="${u.id}" title="Supprimer">✕</button></td></tr>`}).join(''):'<tr><td colspan="5">—</td></tr>');
   const ps=[...S.purchases].sort((a,b)=>b.date.localeCompare(a.date));
-  $('#t-pur').innerHTML=`<tr><th>Date</th><th>Sacs</th><th>Prix/sac</th><th>Total</th><th></th></tr>`+(ps.length?ps.map(p=>{const tot=p.bags*p.price*(p.disc?1-s.disc/100:1);return `<tr><td>${dm(p.date)}/${p.date.slice(0,4)}</td><td>${p.bags}</td><td>${eur(p.price)}</td><td>${eur(tot)}${p.disc?` <span class="sub">(−${nf(s.disc,0)} %)</span>`:''}</td><td><button class="x" data-dp="${p.id}">✕</button></td></tr>`}).join(''):'<tr><td colspan="5">—</td></tr>');
+  $('#t-pur').innerHTML=`<tr><th>Date</th><th>Sacs</th><th>Prix/sac</th><th>Total</th><th></th></tr>`+(ps.length?ps.map(p=>{if(EDIT&&EDIT.k==='p'&&EDIT.id===p.id)return editRowP(p);const tot=p.bags*p.price*(p.disc?1-s.disc/100:1);return `<tr><td>${dm(p.date)}/${p.date.slice(0,4)}</td><td>${p.bags}</td><td>${eur(p.price)}</td><td>${eur(tot)}${p.disc?` <span class="sub">(−${nf(s.disc,0)} %)</span>`:''}</td><td style="white-space:nowrap"><button class="x e" data-ep="${p.id}" title="Modifier">✎</button> <button class="x" data-dp="${p.id}" title="Supprimer">✕</button></td></tr>`}).join(''):'<tr><td colspan="5">—</td></tr>');
 }
 
 function renderGauge(c){
@@ -348,11 +389,11 @@ function renderGauge(c){
   $('#g-a').style.left=Math.min(100,s.alertBags*bk/cap*100)+'%';
   $('#g-w').style.left=Math.min(100,s.warnBags*bk/cap*100)+'%';
   $('#g-v').textContent='🪵 Stock : '+nf(bags,1)+' sac'+(bags>=2?'s':'')+' · '+nf(Math.max(0,c.stock),0)+' kg';
-  $('#g-d').textContent=c.daysLeft!=null?'≈ '+nf(c.daysLeft,0)+' jour'+(c.daysLeft>=2?'s':'')+' restant'+(c.daysLeft>=2?'s':''):'';
+  $('#g-d').textContent=c.stock<=0&&c.dates.length?'Stock épuisé':c.daysLeft!=null?'≈ '+nf(c.daysLeft,0)+' jour'+(c.daysLeft>=2?'s':'')+' restant'+(c.daysLeft>=2?'s':'')+' · fin vers le '+endDate(c):'';
   $('#g-n').textContent=nf(pct,0)+' % du pic de stock ('+nf(cap/bk,1)+' sacs) · repères : alerte à '+nf(s.alertBags,0)+' sacs, critique sous '+nf(s.warnBags,0);
 }
 function renderQuick(){const n=S.settings.logsBag;document.querySelectorAll('#u-quick button').forEach(b=>{const l=parseFloat(b.dataset.qs)*n,t=(Math.round(l*10)/10).toLocaleString('fr-FR',{maximumFractionDigits:1});b.querySelector('small').textContent='≈ '+t+' bûche'+(l>=2?'s':'')})}
-function render(){const c=compute();renderKPI(c);renderCharts(c);renderTables(c);renderGauge(c);renderQuick();$('#p-disc-l').textContent='−'+nf(S.settings.disc,0)+' %';document.title='Suivi bois – '+nf(c.stock,0)+' kg en stock';checkAlert(c)}
+function render(skipTables){const c=compute();renderKPI(c);renderCharts(c);if(!skipTables)renderTables(c);renderGauge(c);renderQuick();$('#p-disc-l').textContent='−'+nf(S.settings.disc,0)+' %';document.title='Suivi bois – '+nf(c.stock,0)+' kg en stock';checkAlert(c)}
 
 /* ---------- alerte stock bas ---------- */
 const ALK='poele_bois_alert';
@@ -390,7 +431,7 @@ async function fetchWeather(){
     merge(await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lon}&daily=temperature_2m_mean&past_days=10&forecast_days=8&timezone=Europe%2FParis`)).json());
     save();st.textContent=`Météo : ${s.city} · mise à jour ${new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}`;
   }catch(e){st.textContent='Météo indisponible (hors ligne ?) — saisis la T° à la main si besoin.'}
-  render();
+  render(!!EDIT);
 }
 
 /* ---------- actions ---------- */
@@ -420,6 +461,21 @@ document.addEventListener('click',e=>{
   const a=e.target.dataset;
   if(a.du){S.usage=S.usage.filter(u=>u.id!==a.du);save();render()}
   if(a.dp){S.purchases=S.purchases.filter(p=>p.id!==a.dp);save();render()}
+  if(a.eu){EDIT={k:'u',id:a.eu};render()}
+  if(a.ep){EDIT={k:'p',id:a.ep};render()}
+  if(a.se)saveEdit();
+  if(a.ce){EDIT=null;render()}
+});
+document.addEventListener('change',e=>{
+  const el=e.target;if(el.id!=='e-unit')return;
+  const q=$('#e-q'),v=parseFloat(q.value);
+  if(isFinite(v)){q.value=Math.round(v*unitKg(el.dataset.prev)/unitKg(el.value)*1000)/1000}
+  el.dataset.prev=el.value;
+});
+document.addEventListener('keydown',e=>{
+  if(!EDIT)return;
+  if(e.key==='Enter'&&e.target.id&&e.target.id.startsWith('e-')){e.preventDefault();saveEdit()}
+  else if(e.key==='Escape'){EDIT=null;render()}
 });
 $('#range').onchange=render;
 $('#wx-btn').onclick=fetchWeather;
