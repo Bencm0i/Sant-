@@ -3650,6 +3650,73 @@ textarea.note-area,.hit-overlay,.hl-overlay{
   border:1.5px solid var(--line);background:#fff;color:var(--ink-soft);cursor:pointer;max-width:140px;
 }
 .font-sel:hover{border-color:var(--accent);color:var(--accent);}
+
+/* ═══ DOCK façon iOS / macOS : verre dépoli, icônes qui grossissent au survol ═══ */
+:root{--dock-h:88px;--dk:46px;}
+body{padding-bottom:var(--dock-h);}
+.dock{
+  position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:40;
+  max-width:calc(100vw - 16px);padding:8px 12px 13px;border-radius:26px;
+  background:rgba(247,245,240,0.62);
+  -webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);
+  border:1px solid rgba(255,255,255,0.65);
+  box-shadow:0 0 0 1px rgba(43,38,32,0.10),0 16px 40px rgba(43,38,32,0.22),inset 0 1px 0 rgba(255,255,255,0.7);
+}
+.dock-in{display:flex;align-items:flex-end;gap:8px;height:var(--dk);}
+.dk-w{
+  position:relative;flex:none;width:var(--sz,var(--dk));height:var(--sz,var(--dk));
+  transition:width .12s ease-out,height .12s ease-out;
+}
+#dock .dk{
+  position:relative;display:block;width:100%;height:100%;padding:0;border:0;cursor:pointer;
+  border-radius:27%;font-size:0;color:transparent;transform:none;      /* le JS du carnet réécrit leur texte : on le masque */
+  background:linear-gradient(160deg,var(--c1),var(--c2)) !important;
+  box-shadow:0 1px 2px rgba(43,38,32,0.28),inset 0 1px 0 rgba(255,255,255,0.6),inset 0 -1px 0 rgba(0,0,0,0.08);
+}
+#dock .dk::before{
+  content:attr(data-ico);position:absolute;inset:0;display:grid;place-items:center;
+  font-size:calc(var(--sz,var(--dk)) * 0.52);line-height:1;color:#000;
+}
+.dk::after{                                              /* pastille de compteur */
+  content:attr(data-count);display:none;position:absolute;top:-6px;right:-6px;z-index:2;
+  min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#a3402f;color:#fff;
+  font:700 11px/19px 'Inter',sans-serif;text-align:center;box-shadow:0 0 0 2px rgba(247,245,240,0.95);
+}
+.dk[data-count]:not([data-count=""])::after{display:block;}
+.dk.attn::after{content:'!';display:block;background:#c98a2c;}
+.dk.warn::after,.dk.danger::after{content:'!';display:block;background:#a3402f;}
+.dk:focus-visible{outline:2px solid var(--accent);outline-offset:3px;}
+.dk-w::after{                                            /* infobulle */
+  content:attr(data-tip);position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);
+  white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s;
+  background:rgba(43,38,32,0.9);color:#fff;font:600 0.72rem 'Inter',sans-serif;
+  padding:5px 11px;border-radius:8px;box-shadow:0 4px 14px rgba(43,38,32,0.25);
+}
+.dk-w:hover::after,.dk-w:focus-within::after{opacity:1;}
+.dk-w::before{                                           /* point « ouvert » sous l'icône */
+  content:'';position:absolute;left:50%;bottom:-9px;width:4px;height:4px;margin-left:-2px;
+  border-radius:50%;background:var(--ink-soft);opacity:0;transition:opacity .15s;
+}
+.dk-w.on::before{opacity:.8;}
+.dk-w.bounce .dk{animation:dkBounce .55s cubic-bezier(.3,.7,.4,1);}
+@keyframes dkBounce{0%,100%{transform:translateY(0)}30%{transform:translateY(-16px)}55%{transform:translateY(0)}72%{transform:translateY(-6px)}}
+.dk-sep{flex:none;align-self:center;width:1px;height:calc(var(--dk) * 0.82);background:rgba(43,38,32,0.2);margin:0 2px;}
+.dock-tools{flex:none;align-self:center;display:flex;align-items:center;gap:8px;}
+.dock .zoom-ctl{border-radius:999px;border:1px solid rgba(43,38,32,0.14);background:rgba(255,255,255,0.7);}
+.dock .zoom-ctl button{padding:4px 8px;font-size:0.7rem;}
+.dock #saveStatus{min-width:0;margin:0;font-size:0.64rem;}
+.dock #saveStatus:empty{display:none;}
+.hl-toast{bottom:calc(var(--dock-h) + 22px);}
+@media(max-width:820px){
+  :root{--dock-h:76px;--dk:42px;}
+  .dock{left:8px;right:8px;transform:none;max-width:none;bottom:calc(6px + env(safe-area-inset-bottom,0px));padding:8px 10px 12px;border-radius:22px;}
+  .dock-in{overflow-x:auto;scrollbar-width:none;height:auto;padding:7px 2px 4px;margin:-7px -2px -4px;}
+  .dock-in::-webkit-scrollbar{display:none;}
+  .dk-w::after{display:none;}
+  .dk-w::before{bottom:-7px;}
+}
+@media(prefers-reduced-motion:reduce){.dk-w,.dk-w.bounce .dk{transition:none;animation:none;}}
+@media print{.dock{display:none;}}
 </style>
 </head>
 <body>
@@ -3663,28 +3730,6 @@ textarea.note-area,.hit-overlay,.hl-overlay{
       <button class="search-clear" id="searchClear" onclick="clearSearch()" title="Vider la recherche" style="display:none;">✕</button>
     </div>
     <span class="search-count" id="searchCount"></span>
-  </div>
-  <div class="header-row header-row-actions">
-    <span class="save-status" id="saveStatus"></span>
-    <button class="storage-badge" id="tasksBadge" onclick="toggleTasksPanel()" title="Toutes les tâches en cours, tous onglets confondus">✅ …</button>
-    <button class="storage-badge" id="margesBadge" onclick="toggleMargesPanel()" title="Toutes les lignes balisées (★ ❓ 💡…), tous onglets confondus (Alt+G)">🔖 …</button>
-    <button class="storage-badge" id="storageBadge" onclick="toggleStoragePanel()" title="État de la mémoire de sauvegarde du carnet (les images sont stockées à part)">💾 …</button>
-    <div class="header-actions">
-      <div class="zoom-ctl" title="Zoom de lecture (Alt +/−, Alt 0, ou Ctrl+molette sur la lecture)">
-        <button type="button" onclick="zoomStep(-1)" title="Zoom arrière">−</button>
-        <button type="button" id="zoomVal" onclick="zoomSet(1)" title="Revenir à 100 %">100%</button>
-        <button type="button" onclick="zoomStep(1)" title="Zoom avant">+</button>
-      </div>
-      <button class="btn" onclick="toggleSidebar()" title="Afficher/masquer la liste des onglets (Alt+S)">☰ Onglets</button>
-      <button class="btn" onclick="toggleExplorer()" title="Liste de tous les onglets : nom, description, dates, colonnes réglables (Alt+M)">☰ Liste</button>
-      <button class="btn" id="planBtn" onclick="togglePlan()" title="Plan : la mise en page de tous les onglets en un coup d'œil, avec recherche visible (Alt+L)">🗺 Plan</button>
-      <button class="btn" onclick="toggleHelp()" title="Raccourcis clavier (touche ?)">⌨</button>
-      <button class="btn" id="fileLinkBtn" onclick="toggleFilePanel()" title="Lier un fichier JSON : le carnet s'y enregistre automatiquement et s'en recharge à l'ouverture">🔗 Fichier JSON</button>
-      <button class="btn" onclick="document.getElementById('importInput').click()">⬆ Importer JSON</button>
-      <input type="file" id="importInput" accept=".json" onchange="importJSON(event)">
-      <button class="btn primary" onclick="exportJSON()">⬇ Exporter JSON</button>
-      <button class="btn" onclick="toggleAiExportPanel()" title="Exporter les onglets en fichiers texte (.txt) prêts à être donnés à une IA, découpés si besoin">🤖 Export IA</button>
-    </div>
   </div>
   <div class="sc-bar" id="scBar"></div>
 </header>
@@ -3716,7 +3761,7 @@ textarea.note-area,.hit-overlay,.hl-overlay{
   <button id="mobileColIA" onclick="setMobileCol('ia')" title="Affiche la colonne Texte (la colonne Marge reste intacte, juste masquée)">👁 Texte</button>
 </div>
 
-<span style="position:fixed;bottom:4px;right:8px;font-size:9px;color:#c7bfae;z-index:1;pointer-events:none;font-family:monospace;">build 2026-11-12-plan</span>
+<span style="position:fixed;bottom:calc(var(--dock-h) + 10px);right:8px;font-size:9px;color:#c7bfae;z-index:1;pointer-events:none;font-family:monospace;">build 2026-11-12-plan</span>
 
 <div class="xp-panel" id="xpPanel" style="display:none;">
   <div class="xp-inner">
@@ -4082,6 +4127,34 @@ textarea.note-area,.hit-overlay,.hl-overlay{
     <div class="plan-list" id="planList"></div>
   </aside>
 </div>
+<nav class="dock" id="dock" aria-label="Fonctions principales">
+  <div class="dock-in">
+    <div class="dk-w" data-tip="Onglets (Alt+S)" style="--c1:#f6eed9;--c2:#e3d5ae"><button type="button" class="dk" id="dkTabs" data-ico="🗂" aria-label="Onglets (Alt+S)" onclick="toggleSidebar()"></button></div>
+    <div class="dk-w" data-tip="Liste des onglets (Alt+M)" style="--c1:#e2efee;--c2:#b7d5d3"><button type="button" class="dk" id="dkList" data-ico="📋" aria-label="Liste des onglets (Alt+M)" onclick="toggleExplorer()"></button></div>
+    <div class="dk-w" data-tip="Plan (Alt+L)" style="--c1:#e6efe3;--c2:#bcd6b6"><button type="button" class="dk" id="planBtn" data-ico="🗺️" aria-label="Plan (Alt+L)" onclick="togglePlan()"></button></div>
+    <span class="dk-sep"></span>
+    <div class="dk-w" data-tip="Tâches en cours" style="--c1:#e4efdc;--c2:#c1dbae"><button type="button" class="dk" id="tasksBadge" data-ico="✅" aria-label="Tâches en cours" onclick="toggleTasksPanel()"></button></div>
+    <div class="dk-w" data-tip="Lignes balisées (Alt+G)" style="--c1:#f9e4d2;--c2:#efc09c"><button type="button" class="dk" id="margesBadge" data-ico="🔖" aria-label="Lignes balisées (Alt+G)" onclick="toggleMargesPanel()"></button></div>
+    <span class="dk-sep"></span>
+    <div class="dk-w" data-tip="Fichier JSON lié" style="--c1:#e3e8f5;--c2:#bfcbe8"><button type="button" class="dk" id="fileLinkBtn" data-ico="🔗" aria-label="Fichier JSON lié" onclick="toggleFilePanel()"></button></div>
+    <div class="dk-w" data-tip="Importer un JSON" style="--c1:#ece4f3;--c2:#d3c2e6"><button type="button" class="dk" data-ico="📥" aria-label="Importer un JSON" onclick="document.getElementById('importInput').click()"></button></div>
+    <div class="dk-w" data-tip="Exporter en JSON" style="--c1:#6f9fa4;--c2:#2f5d62"><button type="button" class="dk" data-ico="📤" aria-label="Exporter en JSON" onclick="exportJSON()"></button></div>
+    <div class="dk-w" data-tip="Export pour une IA" style="--c1:#f6e2ea;--c2:#e5bccd"><button type="button" class="dk" data-ico="🤖" aria-label="Export pour une IA" onclick="toggleAiExportPanel()"></button></div>
+    <input type="file" id="importInput" accept=".json" onchange="importJSON(event)">
+    <span class="dk-sep"></span>
+    <div class="dk-w" data-tip="Raccourcis clavier (?)" style="--c1:#efefef;--c2:#d2d2d2"><button type="button" class="dk" data-ico="⌨️" aria-label="Raccourcis clavier (?)" onclick="toggleHelp()"></button></div>
+    <div class="dk-w" data-tip="Stockage" style="--c1:#eceadb;--c2:#cfcdb0"><button type="button" class="dk" id="storageBadge" data-ico="💾" aria-label="Stockage" onclick="toggleStoragePanel()"></button></div>
+    <span class="dk-sep"></span>
+    <div class="dock-tools">
+      <div class="zoom-ctl" title="Zoom de lecture (Alt +/−, Alt 0, ou Ctrl+molette sur la lecture)">
+        <button type="button" onclick="zoomStep(-1)" title="Zoom arrière">−</button>
+        <button type="button" id="zoomVal" onclick="zoomSet(1)" title="Revenir à 100 %">100%</button>
+        <button type="button" onclick="zoomStep(1)" title="Zoom avant">+</button>
+      </div>
+      <span class="save-status" id="saveStatus"></span>
+    </div>
+  </div>
+</nav>
 <div id="planTip"></div>
 
 <script>
@@ -9885,6 +9958,50 @@ applyRawHidden();
   let lastTab=null;
   window.scRender=function(){ if(activeId!==lastTab){ editing=false; lastTab=activeId; } render(); };
   window.scRender();
+})();
+</script>
+<script>
+// ── DOCK façon iOS : grossissement au survol, pastilles, points « ouvert », rebond ──
+(function(){
+  const dock=document.getElementById('dock'); if(!dock) return;
+  const items=[...dock.querySelectorAll('.dk-w')];
+  const $=id=>document.getElementById(id);
+  // pastilles : le carnet écrit « ✅ 3 », « 🔖 5 », « 💾 12 ko »… on les relit
+  function sync(){
+    const num=id=>{ const e=$(id); const m=e&&e.textContent.match(/(\d+)\s*$/); return m?+m[1]:0; };
+    const set=(id,v)=>{ const e=$(id); if(!e) return; if(v) e.setAttribute('data-count',v); else e.removeAttribute('data-count'); };
+    set('tasksBadge',num('tasksBadge')||''); set('margesBadge',num('margesBadge')||'');
+    const tb=$('tasksBadge'); if(tb) tb.parentElement.dataset.tip='Tâches en cours'+(num('tasksBadge')?' · '+num('tasksBadge'):'');
+    const sb=$('storageBadge'); if(sb) sb.parentElement.dataset.tip='Stockage'+(sb.textContent.replace('💾','').trim()?' · '+sb.textContent.replace('💾','').trim():'');
+    const fb=$('fileLinkBtn'); if(fb) fb.parentElement.dataset.tip=fb.textContent.replace('🔗','').trim()||'Fichier JSON lié';
+  }
+  const mo=new MutationObserver(sync);
+  ['tasksBadge','margesBadge','storageBadge','fileLinkBtn'].forEach(id=>{ const e=$(id); if(e) mo.observe(e,{childList:true,characterData:true,subtree:true,attributes:true,attributeFilter:['class']}); });
+  sync();
+  // points « ouvert »
+  const shown=id=>{ const e=$(id); if(!e) return false; const d=getComputedStyle(e).display; return d!=='none'; };
+  function active(){
+    const tc=document.querySelector('.tabs-col');
+    const on={ dkTabs:tc&&!tc.classList.contains('collapsed'), dkList:shown('xpPanel'), planBtn:$('planBtn').classList.contains('active'),
+      tasksBadge:shown('tasksPanel'), margesBadge:shown('margesPanel'), fileLinkBtn:shown('filePanel'), storageBadge:shown('storagePanel') };
+    Object.keys(on).forEach(k=>{ const e=$(k); if(e) e.parentElement.classList.toggle('on',!!on[k]); });
+    const h=shown('helpPanel'), ai=shown('aiExportPanel');
+    items.forEach(w=>{ const b=w.querySelector('.dk'); if(b.dataset.ico.startsWith('⌨')) w.classList.toggle('on',h); if(b.dataset.ico==='🤖') w.classList.toggle('on',ai); });
+  }
+  setInterval(active,400); active();
+  // rebond au clic
+  items.forEach(w=>w.addEventListener('click',()=>{ w.classList.remove('bounce'); void w.offsetWidth; w.classList.add('bounce'); setTimeout(()=>w.classList.remove('bounce'),600); }));
+  // grossissement (souris uniquement)
+  if(!window.matchMedia('(hover:hover) and (pointer:fine)').matches) return;
+  const BASE=()=>parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dk'))||46;
+  const MAX=1.6, SIGMA=52; let centers=[], raf=0, lastX=0;
+  function measure(){ items.forEach(w=>w.style.removeProperty('--sz')); centers=items.map(w=>{ const r=w.getBoundingClientRect(); return r.left+r.width/2; }); }
+  function apply(){ raf=0; const b=BASE();
+    items.forEach((w,i)=>{ const d=lastX-centers[i]; const k=1+(MAX-1)*Math.exp(-(d*d)/(2*SIGMA*SIGMA)); w.style.setProperty('--sz',(b*k).toFixed(1)+'px'); }); }
+  dock.addEventListener('mouseenter',e=>{ measure(); });
+  dock.addEventListener('mousemove',e=>{ if(!centers.length) measure(); lastX=e.clientX; if(!raf) raf=requestAnimationFrame(apply); });
+  dock.addEventListener('mouseleave',()=>{ if(raf){cancelAnimationFrame(raf);raf=0;} items.forEach(w=>w.style.removeProperty('--sz')); centers=[]; });
+  window.addEventListener('resize',()=>{ centers=[]; });
 })();
 </script>
 </body>
