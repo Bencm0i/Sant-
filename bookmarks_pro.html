@@ -8705,112 +8705,7 @@ function ghLinkGenerate(){
 }
 </script>
 
-<!-- ═══════════ WIDGET BASCULE Claude / ChatGPT / GitHub (déplaçable) ═══════════ -->
-<style>
-#flipToggleWidget{position:fixed;bottom:41px;left:calc(50% + 150px);z-index:950;font-family:inherit;touch-action:none;}
-#flipToggleBtn{width:52px;height:160px;border-radius:14px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.35);border:1.5px solid rgba(255,255,255,.15);background:#0b0b0f;display:flex;flex-direction:column;transition:box-shadow .2s,transform .15s;cursor:grab;}
-#flipToggleBtn.dragging{cursor:grabbing;box-shadow:0 8px 26px rgba(0,0,0,.45);transition:box-shadow .2s;}
-#flipToggleBtn:hover{transform:scale(1.04);}
-.flipHalf{
-  flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  font-size:9.5px;font-weight:600;color:#fff;letter-spacing:.2px;user-select:none;
-  transition:filter .15s,transform .15s;
-}
-.flipHalf:not(:last-child){border-bottom:1px solid rgba(255,255,255,.18);}
-.flipHalf:hover{filter:brightness(1.2);}
-.flipHalf .flipIcon{font-size:15px;line-height:1;}
-</style>
-<div id="flipToggleWidget">
-  <div id="flipToggleBtn">
-    <div class="flipHalf" title="Ouvrir Claude" data-url="https://claude.ai/" style="background:linear-gradient(160deg,#7a5cff,#cc7a3d);">
-      <span class="flipIcon">🤖</span><span>Claude</span>
-    </div>
-    <div class="flipHalf" title="Ouvrir ChatGPT" data-url="https://chatgpt.com/" style="background:linear-gradient(160deg,#12b391,#0d5c48);">
-      <span class="flipIcon">🧠</span><span>GPT</span>
-    </div>
-    <div class="flipHalf" title="Ouvrir Grok" data-url="https://grok.com/" style="background:linear-gradient(160deg,#5c5c66,#0f0f14);">
-      <span class="flipIcon">✨</span><span>Grok</span>
-    </div>
-    <div class="flipHalf" title="Ouvrir GitHub" data-url="https://github.com/bencm0i" style="background:linear-gradient(160deg,#3a3a3a,#111);">
-      <span class="flipIcon">🐙</span><span>GitHub</span>
-    </div>
-    <div class="flipHalf" title="Ouvrir NotebookLM" data-url="https://notebooklm.google.com/" style="background:linear-gradient(160deg,#4285f4,#673ab7);">
-      <span class="flipIcon">📓</span><span>NLM</span>
-    </div>
-  </div>
-</div>
-<script>
-(function(){
-  const wrap = document.getElementById('flipToggleWidget');
-  const btn = document.getElementById('flipToggleBtn');
-  const zones = Array.from(btn.querySelectorAll('.flipHalf')).map(el => ({el}));
-  const SK = 'flipToggleWidgetPos';
 
-  function applyPos(left, top){
-    wrap.style.left = left + 'px';
-    wrap.style.top = top + 'px';
-    wrap.style.bottom = 'auto';
-  }
-  const saved = JSON.parse(localStorage.getItem(SK) || 'null');
-  if(saved) applyPos(saved.left, saved.top);
-
-  let dragging = false, didDrag = false, startX, startY, origLeft, origTop;
-
-  function pointerDown(clientX, clientY){
-    dragging = true; didDrag = false;
-    startX = clientX; startY = clientY;
-    const r = wrap.getBoundingClientRect();
-    origLeft = r.left; origTop = r.top;
-    btn.classList.add('dragging');
-  }
-  function pointerMove(clientX, clientY){
-    if(!dragging) return;
-    const dx = clientX - startX, dy = clientY - startY;
-    if(Math.abs(dx) > 3 || Math.abs(dy) > 3) didDrag = true;
-    const left = Math.max(0, Math.min(origLeft + dx, window.innerWidth - wrap.offsetWidth));
-    const top = Math.max(30, Math.min(origTop + dy, window.innerHeight - wrap.offsetHeight - 4));
-    applyPos(left, top);
-  }
-  function pointerUp(clientX, clientY){
-    if(!dragging) return;
-    dragging = false;
-    btn.classList.remove('dragging');
-    if(!didDrag){
-      // clic simple : ouvre le lien de la zone cliquée
-      const r = wrap.getBoundingClientRect();
-      const relY = clientY - r.top;
-      const idx = Math.min(zones.length - 1, Math.max(0, Math.floor(relY / (r.height / zones.length))));
-      window.open(zones[idx].el.dataset.url, '_blank');
-    } else {
-      const r = wrap.getBoundingClientRect();
-      lsSet(SK, JSON.stringify({left: r.left, top: r.top}));
-    }
-  }
-
-  btn.addEventListener('mousedown', e => {
-    if(e.button !== 0) return;
-    pointerDown(e.clientX, e.clientY);
-    e.preventDefault();
-  });
-  document.addEventListener('mousemove', e => pointerMove(e.clientX, e.clientY));
-  document.addEventListener('mouseup', e => pointerUp(e.clientX, e.clientY));
-
-  btn.addEventListener('touchstart', e => {
-    const t = e.touches[0];
-    pointerDown(t.clientX, t.clientY);
-  }, {passive: true});
-  document.addEventListener('touchmove', e => {
-    if(!dragging) return;
-    const t = e.touches[0];
-    pointerMove(t.clientX, t.clientY);
-    e.preventDefault();
-  }, {passive: false});
-  document.addEventListener('touchend', e => {
-    const t = e.changedTouches[0];
-    pointerUp(t.clientX, t.clientY);
-  });
-})();
-</script>
 
 <!-- ═══════════ BOUTON RÉVEIL MÉCANIQUE ARRÊT D'URGENCE (Eurécia, déplaçable, masquable) ═══════════ -->
 <style>
@@ -9415,147 +9310,7 @@ function ghLinkGenerate(){
 })();
 </script>
 
-<!-- ═══════════ WIDGET CHAÎNES TV — TÉLÉCOMMANDE (LCI / France TV / Arte / RMC Découverte / YouTube, déplaçable) ═══════════ -->
-<style>
-#tvToggleWidget{position:fixed;bottom:41px;left:calc(50% + 220px);z-index:950;font-family:inherit;touch-action:none;}
-#tvToggleWidget.hidden-widget{display:none;}
-#tvToggleBtn{width:108px;height:320px;border-radius:26px;overflow:visible;box-shadow:0 8px 22px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.06);border:2px solid #0a0a0c;background:linear-gradient(160deg,#33353c,#1b1c20 55%,#0d0e11);display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;padding:18px 0 14px;transition:box-shadow .2s,transform .15s;cursor:grab;position:relative;}
-#tvToggleBtn::before{content:'';position:absolute;top:9px;left:50%;transform:translateX(-50%);width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#5a5e68,#0d0e11 75%);box-shadow:inset 0 1px 1px rgba(255,255,255,.2),0 0 3px rgba(0,0,0,.6);}
-#tvToggleBtn::after{content:'';position:absolute;top:1px;left:50%;transform:translateX(-50%);width:34px;height:3px;border-radius:2px;background:rgba(0,0,0,.4);}
-#tvToggleBtn.dragging{cursor:grabbing;box-shadow:0 12px 32px rgba(0,0,0,.6);transition:box-shadow .2s;}
-#tvToggleBtn:hover{transform:scale(1.03);}
-#tvToggleRevive{position:fixed;bottom:78px;left:0;z-index:950;width:22px;height:40px;border-radius:0 10px 10px 0;background:#0b0b0f;border:1.5px solid rgba(255,255,255,.15);border-left:none;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:2px 2px 10px rgba(0,0,0,.3);}
-#tvToggleRevive span{font-size:14px;}
-.tvHalf{
-  width:82px;height:50px;border-radius:15px;flex:none;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  font-size:10px;font-weight:700;color:#fff;letter-spacing:.2px;user-select:none;
-  position:relative;
-  border:1px solid rgba(0,0,0,.55);
-  box-shadow:inset 0 2px 3px rgba(255,255,255,.28),inset 0 -5px 9px rgba(0,0,0,.45),0 3px 7px rgba(0,0,0,.5);
-  transition:filter .12s,transform .1s,box-shadow .12s;
-}
-.tvHalf::after{
-  content:'';position:absolute;inset:0;border-radius:15px;
-  background:linear-gradient(180deg,rgba(255,255,255,.16),transparent 40%);
-  pointer-events:none;
-}
-.tvHalf:hover{filter:brightness(1.16);}
-.tvHalf:active{transform:scale(.93) translateY(1px);box-shadow:inset 0 3px 6px rgba(0,0,0,.6);}
-.tvHalf .tvIcon{font-size:17px;line-height:1;}
-</style>
-<div id="tvToggleWidget">
-  <div id="tvToggleBtn">
-    <div class="tvHalf" title="Ouvrir LCI" data-url="https://www.tf1info.fr/direct/" style="background:linear-gradient(160deg,#ff5566,#7a0a18 85%);">
-      <span class="tvIcon">📡</span><span>LCI</span>
-    </div>
-    <div class="tvHalf" title="Ouvrir France TV" data-url="https://www.france.tv/direct/" style="background:linear-gradient(160deg,#3a9bf0,#00284f 85%);">
-      <span class="tvIcon">📺</span><span>FTV</span>
-    </div>
-    <div class="tvHalf" title="Ouvrir Arte" data-url="https://www.arte.tv/fr/direct/" style="background:linear-gradient(160deg,#ffa060,#a33a00 85%);">
-      <span class="tvIcon">🎭</span><span>Arte</span>
-    </div>
-    <div class="tvHalf" title="Ouvrir RMC Découverte" data-url="https://rmcdecouverte.bfmtv.com/mediaplayer-direct/" style="background:linear-gradient(160deg,#ffd66c,#8f5f00 85%);">
-      <span class="tvIcon">🧭</span><span>RMC D.</span>
-    </div>
-    <div class="tvHalf" title="Ouvrir YouTube" data-url="https://www.youtube.com/" style="background:linear-gradient(160deg,#ff3d3d,#7a0000 85%);">
-      <span class="tvIcon">▶️</span><span>YouTube</span>
-    </div>
-  </div>
-</div>
-<div id="tvToggleRevive" title="Réafficher les chaînes TV"><span>📺</span></div>
-<script>
-(function(){
-  const wrap = document.getElementById('tvToggleWidget');
-  const btn = document.getElementById('tvToggleBtn');
-  const revive = document.getElementById('tvToggleRevive');
-  const zones = Array.from(btn.querySelectorAll('.tvHalf')).map(el => ({el}));
-  const SK = 'tvToggleWidgetPos';
-  const HIDDEN_KEY = 'tvToggleWidgetHidden';
 
-  function applyPos(left, top){
-    wrap.style.left = left + 'px';
-    wrap.style.top = top + 'px';
-    wrap.style.bottom = 'auto';
-  }
-  const saved = JSON.parse(localStorage.getItem(SK) || 'null');
-  if(saved) applyPos(saved.left, saved.top);
-
-  function setHidden(hidden){
-    wrap.classList.toggle('hidden-widget', hidden);
-    revive.style.display = hidden ? 'flex' : 'none';
-    lsSet(HIDDEN_KEY, hidden ? '1' : '0');
-  }
-  setHidden(localStorage.getItem(HIDDEN_KEY) === '1');
-  revive.addEventListener('click', () => setHidden(false));
-
-  let clickTimer = null;
-  function scheduleOpen(url){
-    if(clickTimer) clearTimeout(clickTimer);
-    clickTimer = setTimeout(() => { window.open(url, '_blank'); clickTimer = null; }, 220);
-  }
-  btn.addEventListener('dblclick', e => {
-    if(clickTimer){ clearTimeout(clickTimer); clickTimer = null; }
-    setHidden(true);
-  });
-
-  let dragging = false, didDrag = false, startX, startY, origLeft, origTop;
-
-  function pointerDown(clientX, clientY){
-    dragging = true; didDrag = false;
-    startX = clientX; startY = clientY;
-    const r = wrap.getBoundingClientRect();
-    origLeft = r.left; origTop = r.top;
-    btn.classList.add('dragging');
-  }
-  function pointerMove(clientX, clientY){
-    if(!dragging) return;
-    const dx = clientX - startX, dy = clientY - startY;
-    if(Math.abs(dx) > 3 || Math.abs(dy) > 3) didDrag = true;
-    const left = Math.max(0, Math.min(origLeft + dx, window.innerWidth - wrap.offsetWidth));
-    const top = Math.max(30, Math.min(origTop + dy, window.innerHeight - wrap.offsetHeight - 4));
-    applyPos(left, top);
-  }
-  function pointerUp(clientX, clientY){
-    if(!dragging) return;
-    dragging = false;
-    btn.classList.remove('dragging');
-    if(!didDrag){
-      // clic simple : ouvre le lien de la zone cliquée (retardé pour laisser place à un double-clic)
-      const r = wrap.getBoundingClientRect();
-      const relY = clientY - r.top;
-      const idx = Math.min(zones.length - 1, Math.max(0, Math.floor(relY / (r.height / zones.length))));
-      scheduleOpen(zones[idx].el.dataset.url);
-    } else {
-      const r = wrap.getBoundingClientRect();
-      lsSet(SK, JSON.stringify({left: r.left, top: r.top}));
-    }
-  }
-
-  btn.addEventListener('mousedown', e => {
-    if(e.button !== 0) return;
-    pointerDown(e.clientX, e.clientY);
-    e.preventDefault();
-  });
-  document.addEventListener('mousemove', e => pointerMove(e.clientX, e.clientY));
-  document.addEventListener('mouseup', e => pointerUp(e.clientX, e.clientY));
-
-  btn.addEventListener('touchstart', e => {
-    const t = e.touches[0];
-    pointerDown(t.clientX, t.clientY);
-  }, {passive: true});
-  document.addEventListener('touchmove', e => {
-    if(!dragging) return;
-    const t = e.touches[0];
-    pointerMove(t.clientX, t.clientY);
-    e.preventDefault();
-  }, {passive: false});
-  document.addEventListener('touchend', e => {
-    const t = e.changedTouches[0];
-    pointerUp(t.clientX, t.clientY);
-  });
-})();
-</script>
 
 <script>
 // ── PROFIL UTILISATEUR (Boulot / Maison) ──────────────────────────────────
@@ -9595,94 +9350,7 @@ function ghLinkGenerate(){
 })();
 </script>
 
-<!-- ═══════════ WIDGET BASCULE Carnet / Mesures (déplaçable) ═══════════ -->
-<style>
-#santeToggleWidget{position:fixed;bottom:41px;left:calc(50% + 210px);z-index:950;font-family:inherit;touch-action:none;}
-#santeToggleBtn{width:52px;height:64px;border-radius:14px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.35);border:1.5px solid rgba(255,255,255,.15);background:#0b0b0f;display:flex;flex-direction:column;transition:box-shadow .2s,transform .15s;cursor:grab;}
-#santeToggleBtn.dragging{cursor:grabbing;box-shadow:0 8px 26px rgba(0,0,0,.45);transition:box-shadow .2s;}
-#santeToggleBtn:hover{transform:scale(1.04);}
-</style>
-<div id="santeToggleWidget">
-  <div id="santeToggleBtn">
-    <div class="flipHalf" title="Ouvrir le carnet de notes" data-url="https://bencm0i.github.io/Sant-/carnet_notes.html" style="background:linear-gradient(160deg,#c77b3d,#7a4a1f);">
-      <span class="flipIcon">📝</span><span>Carnet</span>
-    </div>
-    <div class="flipHalf" title="Ouvrir mesures / photo" data-url="https://bencm0i.github.io/Sant-/mesure-photo.html" style="background:linear-gradient(160deg,#3d8ec7,#1f4f7a);">
-      <span class="flipIcon">📏</span><span>Mesures</span>
-    </div>
-  </div>
-</div>
-<script>
-(function(){
-  const wrap = document.getElementById('santeToggleWidget');
-  const btn = document.getElementById('santeToggleBtn');
-  const zones = Array.from(btn.querySelectorAll('.flipHalf')).map(el => ({el}));
-  const SK = 'santeToggleWidgetPos';
 
-  function applyPos(left, top){
-    wrap.style.left = left + 'px';
-    wrap.style.top = top + 'px';
-    wrap.style.bottom = 'auto';
-  }
-  const saved = JSON.parse(localStorage.getItem(SK) || 'null');
-  if(saved) applyPos(saved.left, saved.top);
-
-  let dragging = false, didDrag = false, startX, startY, origLeft, origTop;
-
-  function pointerDown(clientX, clientY){
-    dragging = true; didDrag = false;
-    startX = clientX; startY = clientY;
-    const r = wrap.getBoundingClientRect();
-    origLeft = r.left; origTop = r.top;
-    btn.classList.add('dragging');
-  }
-  function pointerMove(clientX, clientY){
-    if(!dragging) return;
-    const dx = clientX - startX, dy = clientY - startY;
-    if(Math.abs(dx) > 3 || Math.abs(dy) > 3) didDrag = true;
-    const left = Math.max(0, Math.min(origLeft + dx, window.innerWidth - wrap.offsetWidth));
-    const top = Math.max(30, Math.min(origTop + dy, window.innerHeight - wrap.offsetHeight - 4));
-    applyPos(left, top);
-  }
-  function pointerUp(clientX, clientY){
-    if(!dragging) return;
-    dragging = false;
-    btn.classList.remove('dragging');
-    if(!didDrag){
-      const r = wrap.getBoundingClientRect();
-      const relY = clientY - r.top;
-      const idx = Math.min(zones.length - 1, Math.max(0, Math.floor(relY / (r.height / zones.length))));
-      window.open(zones[idx].el.dataset.url, '_blank');
-    } else {
-      const r = wrap.getBoundingClientRect();
-      localStorage.setItem(SK, JSON.stringify({left: r.left, top: r.top}));
-    }
-  }
-
-  btn.addEventListener('mousedown', e => {
-    if(e.button !== 0) return;
-    pointerDown(e.clientX, e.clientY);
-    e.preventDefault();
-  });
-  document.addEventListener('mousemove', e => pointerMove(e.clientX, e.clientY));
-  document.addEventListener('mouseup', e => pointerUp(e.clientX, e.clientY));
-
-  btn.addEventListener('touchstart', e => {
-    const t = e.touches[0];
-    pointerDown(t.clientX, t.clientY);
-  }, {passive: true});
-  document.addEventListener('touchmove', e => {
-    if(!dragging) return;
-    const t = e.touches[0];
-    pointerMove(t.clientX, t.clientY);
-    e.preventDefault();
-  }, {passive: false});
-  document.addEventListener('touchend', e => {
-    const t = e.changedTouches[0];
-    pointerUp(t.clientX, t.clientY);
-  });
-})();
-</script>
 <script>
 // Les panneaux latéraux (et leurs onglets) sont sortis de #mainPage : celui-ci crée un contexte
 // d'empilement (z-index:1) qui plafonnait leur z-index et les laissait sous les widgets/icônes.
@@ -9919,10 +9587,10 @@ function ghLinkGenerate(){
 #bkTray.pending .bk-dot{display:block;}
 @keyframes bkPulse{0%{box-shadow:0 0 0 0 rgba(255,45,45,.55);}70%{box-shadow:0 0 0 8px rgba(255,45,45,0);}100%{box-shadow:0 0 0 0 rgba(255,45,45,0);}}
 </style>
-<button id="bkTray" onclick="bkOpenManual()" title="Rappel des backups"><span>🗂️</span><i class="bk-dot"></i></button>
+<button id="bkTray" onclick="bkOpenManual()" title="Rappel des backups"><span>💾</span><i class="bk-dot"></i></button>
 
 <div id="bkToast" role="alert">
-  <div class="bkt-ic">🗂️</div>
+  <div class="bkt-ic">💾</div>
   <div class="bkt-main">
     <div class="bkt-title">Gestion des backups</div>
     <div class="bkt-body" id="bkToastBody"></div>
@@ -9937,7 +9605,7 @@ function ghLinkGenerate(){
 
 <div id="bkModal" onmousedown="if(event.target===this)bkSnooze()">
   <div class="launcher-modal-box bk-box">
-    <div class="launcher-modal-title" id="bkTitle">🗂️ Gestion des backups</div>
+    <div class="launcher-modal-title" id="bkTitle">💾 Gestion des backups</div>
     <div class="bk-msg" id="bkMsg"></div>
 
     <div>
@@ -10075,7 +9743,7 @@ function ghLinkGenerate(){
 
   function show(manual){
     fillForm(); renderMsg(manual);
-    $('bkTitle').textContent = manual ? '🗂️ Rappel des backups' : '⏰ Rappel : vérifier mes backups';
+    $('bkTitle').textContent = manual ? '💾 Rappel des backups' : '⏰ Rappel : vérifier mes backups';
     $('bkSnoozeBtn').textContent = manual ? 'Fermer' : '⏰ Plus tard';
     $('bkSettings').classList.toggle('open', !!manual);
     $('bkSetToggle').textContent = '⚙️ Réglages du rappel ' + (manual ? '▾' : '▸');
@@ -10181,28 +9849,128 @@ function ghLinkGenerate(){
 </script>
 
 
-<!-- ═══════════ DOCK DU BAS : boutons ronds uniformisés (44 px, même hauteur, même pas) ═══════════ -->
+<!-- ═══════════ DOCK DU BAS (style iOS) : boutons existants + liens IA + Carnet + Mesures ═══════════ -->
 <style>
-#smBtn, #lchAddBtn, #lchGroupBtn, #bkTray, #ghLinkBtn{
-  width:44px !important; height:44px !important; border-radius:50% !important;
-  font-size:1.15rem !important; line-height:1; padding:0 !important;
-  display:flex; align-items:center; justify-content:center;
+#iosDock{
+  position:fixed; bottom:calc(20px + env(safe-area-inset-bottom,0px)); left:50%; transform:translateX(-50%);
+  z-index:500; max-width:calc(100vw - 16px); box-sizing:border-box;
+  display:flex; align-items:center; gap:10px; padding:10px 12px;
+  background:rgba(20,18,36,0.38); backdrop-filter:blur(24px) saturate(1.7); -webkit-backdrop-filter:blur(24px) saturate(1.7);
+  border:1px solid rgba(255,255,255,0.28); border-radius:28px;
+  box-shadow:0 10px 34px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.22);
+  overflow-x:auto; overflow-y:hidden; scrollbar-width:none; -webkit-overflow-scrolling:touch;
 }
-#smBtn{ bottom:38px !important; }
-#lchAddBtn, #lchGroupBtn, #bkTray{ bottom:38px !important; }
-#ghLinkWidget{ bottom:38px !important; }
-/* de gauche à droite : 📁 lien GitHub · 🗂️ backups · ◉ menu · ＋ raccourci · 📁 groupe  (pas de 52 px) */
-#ghLinkWidget{ left:calc(50% - 126px) !important; }
-#bkTray{ left:calc(50% - 74px) !important; }
-#lchAddBtn{ left:calc(50% + 30px) !important; }
-#lchGroupBtn{ left:calc(50% + 82px) !important; }
-#ghLinkBtn{
-  background:rgba(12,6,35,0.75) !important; backdrop-filter:blur(12px);
-  border:1.5px solid rgba(61,90,115,0.4) !important; box-shadow:0 4px 16px rgba(0,0,0,0.3) !important;
-  transition:all .15s;
+#iosDock::-webkit-scrollbar{display:none;}
+#iosDock .dk-sep{flex:0 0 auto; width:1px; height:34px; background:rgba(255,255,255,0.3); border-radius:1px; margin:0 2px;}
+/* icône = squircle iOS */
+#iosDock #ghLinkBtn, #iosDock #bkTray, #iosDock #smBtn, #iosDock #lchAddBtn, #iosDock #lchGroupBtn, #iosDock .dk-app{
+  position:relative; left:auto; right:auto; bottom:auto; top:auto; transform:none;
+  flex:0 0 auto; box-sizing:border-box; width:46px; height:46px; padding:0; margin:0;
+  border-radius:12px; border:1px solid rgba(255,255,255,0.22);
+  display:flex; align-items:center; justify-content:center; font-size:1.45rem; line-height:1; color:#fff; text-decoration:none;
+  box-shadow:0 3px 8px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.3);
+  cursor:pointer; transition:scale .15s ease, box-shadow .15s ease, filter .15s ease; -webkit-tap-highlight-color:transparent;
 }
-#ghLinkBtn:hover{ background:rgba(61,90,115,0.35) !important; border-color:rgba(61,90,115,0.8) !important; }
-#smPanel{ bottom:92px; }
+#iosDock #smBtn{
+  width:66px; height:66px; border-radius:19px; border:1.5px solid rgba(255,255,255,0.55);
+  background:linear-gradient(145deg,#ffffff 0%,#e3ebf7 60%,#b9c9e4 100%);
+  box-shadow:0 6px 18px rgba(0,0,0,0.4), 0 0 0 3px rgba(255,255,255,0.25), inset 0 1px 0 rgba(255,255,255,0.8);
+}
+#iosDock #smBtn svg{ width:44px; height:44px; display:block; filter:drop-shadow(0 1px 1px rgba(0,0,0,0.25)); pointer-events:none; }
+#iosDock #smBtn.active{ box-shadow:0 3px 10px rgba(0,0,0,0.45), 0 0 0 3px rgba(255,200,40,0.7), inset 0 1px 0 rgba(255,255,255,0.45); }
+#iosDock .dk-spacer{ flex:0 0 auto; width:46px; height:46px; visibility:hidden; }
+#iosDock .dk-lock{ background:linear-gradient(160deg,#8e8e99,#3a3a44); }
+#iosDock .dk-lock.open{ background:linear-gradient(160deg,#ffb340,#e07b00); }
+#iosDock .dk-lock.nopw{ visibility:hidden; pointer-events:none; }
+#iosDock #lchAddBtn{ font-size:1.6rem; font-weight:300; }
+#iosDock .dk-app span{ pointer-events:none; }
+#iosDock #ghLinkBtn:hover, #iosDock #bkTray:hover, #iosDock #smBtn:hover, #iosDock #lchAddBtn:hover, #iosDock #lchGroupBtn:hover, #iosDock .dk-app:hover{ scale:1.16; filter:brightness(1.1); box-shadow:0 6px 14px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.3); }
+#iosDock #ghLinkBtn:active, #iosDock #bkTray:active, #iosDock #smBtn:active, #iosDock #lchAddBtn:active, #iosDock #lchGroupBtn:active, #iosDock .dk-app:active{ scale:0.94; }
+/* couleurs */
+#iosDock #ghLinkBtn{ background:linear-gradient(160deg,#4a4a52,#15151a); }
+#iosDock #bkTray{ background:linear-gradient(160deg,#6b7fa8,#2c3556); }
+#iosDock #lchAddBtn{ background:linear-gradient(160deg,#4cd964,#1f9a3a); }
+#iosDock #lchGroupBtn{ background:linear-gradient(160deg,#ffc04d,#e08a00); }
+#iosDock .dk-claude{ background:linear-gradient(160deg,#7a5cff,#cc7a3d); }
+#iosDock .dk-gpt{ background:linear-gradient(160deg,#12b391,#0d5c48); }
+#iosDock .dk-grok{ background:linear-gradient(160deg,#5c5c66,#0f0f14); }
+#iosDock .dk-gh{ background:linear-gradient(160deg,#3a3a3a,#111); }
+#iosDock .dk-nlm{ background:linear-gradient(160deg,#4285f4,#673ab7); }
+#iosDock .dk-carnet{ background:linear-gradient(160deg,#c77b3d,#7a4a1f); }
+#iosDock .dk-mesure{ background:linear-gradient(160deg,#3d8ec7,#1f4f7a); }
+#iosDock #bkTray .bk-dot{ top:-4px; right:-4px; }
+/* panneau du lien GitHub : détaché du dock (sinon rogné), ancré au-dessus */
+#ghLinkWidget{ position:fixed; left:50%; bottom:0; transform:translateX(-50%); width:0; height:0; }
+#ghLinkWidget #ghLinkPanel{ position:fixed; left:50%; right:auto; bottom:calc(122px + env(safe-area-inset-bottom,0px)); transform:translateX(-50%); width:min(280px,calc(100vw - 24px)); }
+#smPanel{ bottom:calc(122px + env(safe-area-inset-bottom,0px)); }
+@media(max-width:600px){
+  #iosDock{ gap:8px; padding:9px 10px; border-radius:24px; }
+  #iosDock #ghLinkBtn, #iosDock #bkTray, #iosDock #smBtn, #iosDock #lchAddBtn, #iosDock #lchGroupBtn, #iosDock .dk-app{ width:44px; height:44px; font-size:1.35rem; }
+  #iosDock #smBtn{ width:60px; height:60px; border-radius:17px; }
+  #iosDock #smBtn svg{ width:40px; height:40px; }
+  #iosDock .dk-spacer{ width:44px; height:44px; }
+}
 </style>
+<script>
+(function(){
+  var dock = document.createElement('div');
+  dock.id = 'iosDock';
+  function sep(){ var d=document.createElement('div'); d.className='dk-sep'; dock.appendChild(d); }
+  function mv(id){ var e=document.getElementById(id); if(e) dock.appendChild(e); }
+  function app(cls, emoji, title, url){
+    var a=document.createElement('a');
+    a.className='dk-app '+cls; a.href=url; a.target='_blank'; a.rel='noopener'; a.title=title;
+    var s=document.createElement('span'); s.textContent=emoji; a.appendChild(s);
+    dock.appendChild(a);
+  }
+  // GAUCHE : lien GitHub Pages + ex-widget IA
+  mv('ghLinkBtn');
+  app('dk-claude','🤖','Ouvrir Claude','https://claude.ai/');
+  app('dk-gpt','🧠','Ouvrir ChatGPT','https://chatgpt.com/');
+  app('dk-grok','✨','Ouvrir Grok','https://grok.com/');
+  app('dk-gh','🐙','Ouvrir GitHub','https://github.com/bencm0i');
+  app('dk-nlm','📓','Ouvrir NotebookLM','https://notebooklm.google.com/');
+  sep();
+  // CENTRE : menu démarrer (style Windows)
+  var sm = document.getElementById('smBtn');
+  if(sm){
+    sm.innerHTML = '<svg viewBox="0 0 64 64" aria-hidden="true"><ellipse cx="14" cy="41" rx="4.2" ry="13" transform="rotate(14 14 41)" fill="#1b1b1f"/><ellipse cx="50" cy="41" rx="4.2" ry="13" transform="rotate(-14 50 41)" fill="#1b1b1f"/><ellipse cx="32" cy="38" rx="17" ry="21" fill="#1b1b1f"/><ellipse cx="32" cy="20" rx="12" ry="13" fill="#1b1b1f"/><ellipse cx="32" cy="42" rx="11" ry="15" fill="#fff"/><ellipse cx="26.5" cy="18" rx="3.4" ry="4.2" fill="#fff"/><ellipse cx="37.5" cy="18" rx="3.4" ry="4.2" fill="#fff"/><circle cx="27.3" cy="19" r="1.6" fill="#111"/><circle cx="36.7" cy="19" r="1.6" fill="#111"/><ellipse cx="32" cy="25.5" rx="6.5" ry="3.3" fill="#f5b800"/><ellipse cx="21" cy="58" rx="8.5" ry="3.6" fill="#f5b800"/><ellipse cx="43" cy="58" rx="8.5" ry="3.6" fill="#f5b800"/></svg>';
+    sm.title = 'Menu démarrer — utilitaires en ligne';
+    dock.appendChild(sm);
+  }
+  sep();
+  // DROITE : ex-widget Carnet / Mesures + boutons ＋ / groupe / backups
+  app('dk-carnet','📝','Ouvrir le carnet de notes','https://bencm0i.github.io/Sant-/carnet_notes.html');
+  app('dk-mesure','📏','Ouvrir mesure photo','https://bencm0i.github.io/Sant-/mesure-photo.html');
+  mv('lchAddBtn'); mv('lchGroupBtn'); mv('bkTray');
+  // cadenas : verrouille / déverrouille les raccourcis masqués (invisible mais présent tant qu'aucun mot de passe n'existe : garde le menu centré)
+  var lk=document.createElement('button'); lk.id='dkLock'; lk.type='button'; lk.className='dk-app dk-lock nopw';
+  lk.innerHTML='<span>🔒</span>'; lk.title='Déverrouiller les raccourcis masqués';
+  lk.addEventListener('click', function(){ if(typeof pvToggleLock==='function') pvToggleLock(); });
+  dock.appendChild(lk);
+  function dkLockSync(){
+    var has = (typeof pvHasPassword==='function') && pvHasPassword();
+    var open = (typeof pvUnlocked!=='undefined') && pvUnlocked;
+    lk.classList.toggle('nopw', !has);
+    lk.classList.toggle('open', has && open);
+    lk.firstChild.textContent = open ? '🔓' : '🔒';
+    lk.title = open ? 'Verrouiller les raccourcis masqués' : 'Déverrouiller les raccourcis masqués';
+  }
+  if(typeof window.pvUpdateSidebarUI==='function'){
+    var _pvOrig = window.pvUpdateSidebarUI;
+    window.pvUpdateSidebarUI = function(){
+      _pvOrig.apply(this, arguments);
+      var tb=document.getElementById('pvToggleBtn'); if(tb) tb.style.display='none'; // le bouton vit maintenant dans le dock
+      dkLockSync();
+    };
+  }
+  dkLockSync();
+  var _tb=document.getElementById('pvToggleBtn'); if(_tb) _tb.style.display='none';
+  window.addEventListener('load', function(){ setTimeout(dkLockSync, 300); });
+  document.body.appendChild(dock);
+  function centerDock(){ dock.scrollLeft = (dock.scrollWidth - dock.clientWidth)/2; }
+  centerDock(); window.addEventListener('resize', centerDock); window.addEventListener('load', centerDock);
+})();
+</script>
 </body>
 </html>
