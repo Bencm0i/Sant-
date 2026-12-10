@@ -3682,6 +3682,9 @@ body{padding-bottom:var(--dock-h);}
   min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:#a3402f;color:#fff;
   font:700 11px/19px 'Inter',sans-serif;text-align:center;box-shadow:0 0 0 2px rgba(247,245,240,0.95);
 }
+#dock .dk-claude::before,#dock .dk-gpt::before{content:'';background-repeat:no-repeat;background-position:center;background-size:62%;}
+#dock .dk-claude::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.3' stroke-linecap='round'%3E%3Cline x1='12' y1='12' x2='21.95' y2='13.00' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='17.28' y2='15.80' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='15.70' y2='20.20' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='11.30' y2='18.97' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='5.87' y2='20.52' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='6.53' y2='14.47' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='2.05' y2='11.00' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='6.72' y2='8.20' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='8.30' y2='3.80' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='12.70' y2='5.03' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='18.13' y2='3.48' transform='rotate(0)'/%3E%3Cline x1='12' y1='12' x2='17.47' y2='9.53' transform='rotate(0)'/%3E%3C/svg%3E");}
+#dock .dk-gpt::before{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.8'%3E%3Cellipse cx='12' cy='6.6' rx='3.1' ry='5' transform='rotate(0 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.1' ry='5' transform='rotate(60 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.1' ry='5' transform='rotate(120 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.1' ry='5' transform='rotate(180 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.1' ry='5' transform='rotate(240 12 12)'/%3E%3Cellipse cx='12' cy='6.6' rx='3.1' ry='5' transform='rotate(300 12 12)'/%3E%3C/svg%3E");}
 .dk[data-count]:not([data-count=""])::after{display:block;}
 .dk.attn::after{content:'!';display:block;background:#c98a2c;}
 .dk.warn::after,.dk.danger::after{content:'!';display:block;background:#a3402f;}
@@ -4142,8 +4145,10 @@ body{padding-bottom:var(--dock-h);}
     <div class="dk-w" data-tip="Export pour une IA" style="--c1:#f6e2ea;--c2:#e5bccd"><button type="button" class="dk" data-ico="🤖" aria-label="Export pour une IA" onclick="toggleAiExportPanel()"></button></div>
     <input type="file" id="importInput" accept=".json" onchange="importJSON(event)">
     <span class="dk-sep"></span>
+    <div class="dk-w" data-tip="Ouvrir Claude" style="--c1:#e69a77;--c2:#c5603b"><button type="button" class="dk dk-claude" data-ico="" aria-label="Ouvrir Claude" onclick="window.open('https://claude.ai/new','_blank','noopener')"></button></div>
+    <div class="dk-w" data-tip="Ouvrir ChatGPT" style="--c1:#2fbf9b;--c2:#0b7a60"><button type="button" class="dk dk-gpt" data-ico="" aria-label="Ouvrir ChatGPT" onclick="window.open('https://chatgpt.com/','_blank','noopener')"></button></div>
+    <span class="dk-sep"></span>
     <div class="dk-w" data-tip="Raccourcis clavier (?)" style="--c1:#efefef;--c2:#d2d2d2"><button type="button" class="dk" data-ico="⌨️" aria-label="Raccourcis clavier (?)" onclick="toggleHelp()"></button></div>
-    <div class="dk-w" data-tip="Stockage" style="--c1:#eceadb;--c2:#cfcdb0"><button type="button" class="dk" id="storageBadge" data-ico="💾" aria-label="Stockage" onclick="toggleStoragePanel()"></button></div>
     <span class="dk-sep"></span>
     <div class="dock-tools">
       <div class="zoom-ctl" title="Zoom de lecture (Alt +/−, Alt 0, ou Ctrl+molette sur la lecture)">
