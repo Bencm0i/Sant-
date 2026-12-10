@@ -32,6 +32,18 @@ input[type=checkbox]{width:18px;height:18px;padding:0}
 button{cursor:pointer;background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
 button.sec{background:transparent;color:var(--tx);border-color:var(--line);font-weight:500}
 button.x{padding:2px 8px;background:transparent;color:var(--warn);border-color:var(--line)}
+.quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.quick button{flex:1;min-width:84px;background:transparent;color:var(--acc);border-color:var(--acc)}
+.quick button:active{background:var(--acc);color:#fff}
+.quick button small{display:block;font-size:11px;font-weight:500;opacity:.8}
+.gauge{margin-bottom:12px}
+.g-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.g-v{font-size:20px;font-weight:650}
+.track{position:relative;height:20px;border-radius:10px;background:var(--grid);overflow:hidden;margin-top:8px}
+.fill{height:100%;border-radius:10px;background:var(--acc2);transition:width .4s,background .3s}
+.fill.low{background:var(--acc)}
+.fill.crit{background:var(--warn)}
+.tick{position:absolute;top:0;bottom:0;width:2px;background:var(--tx);opacity:.45}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
 svg{width:100%;height:auto;display:block}
 table{width:100%;border-collapse:collapse;font-size:13.5px}
@@ -57,6 +69,12 @@ summary{cursor:pointer;font-weight:600}
 </header>
 <div id="alert" role="alert"></div>
 
+<div class="card gauge" id="gauge">
+  <div class="g-top"><span class="g-v" id="g-v"></span><span class="sub" id="g-d"></span></div>
+  <div class="track"><div class="fill" id="g-f"></div><div class="tick" id="g-a"></div><div class="tick" id="g-w"></div></div>
+  <div class="note" id="g-n"></div>
+</div>
+
 <details>
   <summary>⚙️ Paramètres (bois, prix, remise, météo)</summary>
   <div class="sgrid" id="settings"></div>
@@ -77,6 +95,12 @@ summary{cursor:pointer;font-weight:600}
       <label>T° moy. (opt.)<input type="number" id="u-t" step="0.1" placeholder="auto" style="width:80px"></label>
       <label>Note<input type="text" id="u-note" style="width:120px"></label>
       <button id="u-add">Ajouter</button>
+    </div>
+    <div class="quick" id="u-quick">
+      <button data-qs="0.2">−0,2 sac<small></small></button>
+      <button data-qs="0.4">−0,4 sac<small></small></button>
+      <button data-qs="0.5">−0,5 sac<small></small></button>
+      <button data-qs="1">−1 sac<small></small></button>
     </div>
   </div>
   <div class="card">
@@ -309,7 +333,21 @@ function renderTables(c){
   $('#t-pur').innerHTML=`<tr><th>Date</th><th>Sacs</th><th>Prix/sac</th><th>Total</th><th></th></tr>`+(ps.length?ps.map(p=>{const tot=p.bags*p.price*(p.disc?1-s.disc/100:1);return `<tr><td>${dm(p.date)}/${p.date.slice(0,4)}</td><td>${p.bags}</td><td>${eur(p.price)}</td><td>${eur(tot)}${p.disc?` <span class="sub">(−${nf(s.disc,0)} %)</span>`:''}</td><td><button class="x" data-dp="${p.id}">✕</button></td></tr>`}).join(''):'<tr><td colspan="5">—</td></tr>');
 }
 
-function render(){const c=compute();renderKPI(c);renderCharts(c);renderTables(c);$('#p-disc-l').textContent='−'+nf(S.settings.disc,0)+' %';document.title='Suivi bois – '+nf(c.stock,0)+' kg en stock';checkAlert(c)}
+function renderGauge(c){
+  const s=c.s,bk=s.bagKg;
+  const ev=[...S.purchases.map(p=>({d:p.date,k:p.bags*bk})),...S.usage.map(u=>({d:u.date,k:-u.kg}))].sort((a,b)=>a.d.localeCompare(b.d)||b.k-a.k);
+  let run=s.initBags*bk,peak=run;ev.forEach(e=>{run+=e.k;if(run>peak)peak=run});
+  const cap=Math.max(peak,c.stock,bk),bags=c.stock/bk,pct=Math.max(0,Math.min(100,c.stock/cap*100));
+  const crit=bags<s.warnBags,low=bags<=s.alertBags+1e-9;
+  const f=$('#g-f');f.style.width=pct+'%';f.className='fill'+(crit?' crit':low?' low':'');
+  $('#g-a').style.left=Math.min(100,s.alertBags*bk/cap*100)+'%';
+  $('#g-w').style.left=Math.min(100,s.warnBags*bk/cap*100)+'%';
+  $('#g-v').textContent='🪵 Stock : '+nf(bags,1)+' sac'+(bags>=2?'s':'')+' · '+nf(Math.max(0,c.stock),0)+' kg';
+  $('#g-d').textContent=c.daysLeft!=null?'≈ '+nf(c.daysLeft,0)+' jour'+(c.daysLeft>=2?'s':'')+' restant'+(c.daysLeft>=2?'s':''):'';
+  $('#g-n').textContent=nf(pct,0)+' % du pic de stock ('+nf(cap/bk,1)+' sacs) · repères : alerte à '+nf(s.alertBags,0)+' sacs, critique sous '+nf(s.warnBags,0);
+}
+function renderQuick(){const n=S.settings.logsBag;document.querySelectorAll('#u-quick button').forEach(b=>{const l=parseFloat(b.dataset.qs)*n,t=(Math.round(l*10)/10).toLocaleString('fr-FR',{maximumFractionDigits:1});b.querySelector('small').textContent='≈ '+t+' bûche'+(l>=2?'s':'')})}
+function render(){const c=compute();renderKPI(c);renderCharts(c);renderTables(c);renderGauge(c);renderQuick();$('#p-disc-l').textContent='−'+nf(S.settings.disc,0)+' %';document.title='Suivi bois – '+nf(c.stock,0)+' kg en stock';checkAlert(c)}
 
 /* ---------- alerte stock bas ---------- */
 const ALK='poele_bois_alert';
@@ -351,13 +389,15 @@ async function fetchWeather(){
 }
 
 /* ---------- actions ---------- */
-$('#u-add').onclick=()=>{
-  const q=parseFloat($('#u-q').value);if(!(q>0))return;
-  const un=$('#u-unit').value,kg=un==='bag'?q*S.settings.bagKg:un==='log'?q*S.settings.bagKg/S.settings.logsBag:q;
+function addUsage(q,un){
+  if(!(q>0))return;
+  const kg=un==='bag'?q*S.settings.bagKg:un==='log'?q*S.settings.bagKg/S.settings.logsBag:q;
   const t=parseFloat($('#u-t').value);
   S.usage.push({id:uid(),date:$('#u-date').value||today(),kg,t:isFinite(t)?t:undefined,note:$('#u-note').value.trim()});
   $('#u-t').value='';$('#u-note').value='';save();render();
-};
+}
+$('#u-add').onclick=()=>addUsage(parseFloat($('#u-q').value),$('#u-unit').value);
+$('#u-quick').addEventListener('click',e=>{const b=e.target.closest('button[data-qs]');if(b)addUsage(parseFloat(b.dataset.qs),'bag')});
 $('#p-add').onclick=()=>{
   const b=parseFloat($('#p-bags').value),p=parseFloat($('#p-price').value);if(!(b>0)||!(p>=0))return;
   S.purchases.push({id:uid(),date:$('#p-date').value||today(),bags:b,price:p,disc:$('#p-disc').checked});save();render();
