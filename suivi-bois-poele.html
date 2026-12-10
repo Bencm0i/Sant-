@@ -43,6 +43,9 @@ button.x{padding:2px 8px;background:transparent;color:var(--warn);border-color:v
 .fill{height:100%;border-radius:10px;background:var(--acc2);transition:width .4s,background .3s}
 .fill.low{background:var(--acc)}
 .fill.crit{background:var(--warn)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:12px;background:var(--tx);color:var(--bg);box-shadow:0 4px 16px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;z-index:50;max-width:calc(100vw - 24px)}
+#toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#toast button{background:transparent;border:1px solid currentColor;color:inherit;padding:4px 10px;font-weight:700}
 .tick{position:absolute;top:0;bottom:0;width:2px;background:var(--tx);opacity:.45}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px}
 svg{width:100%;height:auto;display:block}
@@ -151,6 +154,8 @@ summary{cursor:pointer;font-weight:600}
 <div class="note" id="notif-s"></div>
 <div class="note">Les données restent dans ce navigateur (localStorage) : pense à exporter de temps en temps. Chaque jour sans saisie compte pour 0 kg dans la corrélation et les estimations.</div>
 </div>
+
+<div id="toast" role="status"><span id="toast-m"></span><button id="toast-u">Annuler</button></div>
 
 <script>
 const FAV_SVG=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2b1d14"/><path d="M32 8c3 9 14 15 14 30a14 14 0 0 1-28 0c0-8 4-12 8-16 0 6 3 8 5 8-2-8-1-14 1-22z" fill="#ff8a1f"/><path d="M32 30c2 5 7 8 7 14a7 7 0 0 1-14 0c0-4 3-6 4-9 1 2 2 3 3 3z" fill="#ffd36b"/></svg>`;
@@ -393,9 +398,18 @@ function addUsage(q,un){
   if(!(q>0))return;
   const kg=un==='bag'?q*S.settings.bagKg:un==='log'?q*S.settings.bagKg/S.settings.logsBag:q;
   const t=parseFloat($('#u-t').value);
-  S.usage.push({id:uid(),date:$('#u-date').value||today(),kg,t:isFinite(t)?t:undefined,note:$('#u-note').value.trim()});
+  const id=uid();
+  S.usage.push({id,date:$('#u-date').value||today(),kg,t:isFinite(t)?t:undefined,note:$('#u-note').value.trim()});
   $('#u-t').value='';$('#u-note').value='';save();render();
+  const lab=un==='bag'?'sac'+(q>=2?'s':''):un==='log'?'bûche'+(q>=2?'s':''):'kg';
+  toast('Conso ajoutée : '+q.toLocaleString('fr-FR',{maximumFractionDigits:2})+' '+lab,()=>{S.usage=S.usage.filter(u=>u.id!==id);save();render()});
 }
+let toastT=null,toastUndo=null;
+function toast(msg,undo){
+  const el=$('#toast');$('#toast-m').textContent=msg;toastUndo=undo;el.classList.add('on');
+  clearTimeout(toastT);toastT=setTimeout(()=>{el.classList.remove('on');toastUndo=null},6000);
+}
+$('#toast-u').onclick=()=>{if(toastUndo)toastUndo();toastUndo=null;clearTimeout(toastT);$('#toast').classList.remove('on')};
 $('#u-add').onclick=()=>addUsage(parseFloat($('#u-q').value),$('#u-unit').value);
 $('#u-quick').addEventListener('click',e=>{const b=e.target.closest('button[data-qs]');if(b)addUsage(parseFloat(b.dataset.qs),'bag')});
 $('#p-add').onclick=()=>{
