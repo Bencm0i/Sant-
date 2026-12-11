@@ -3664,7 +3664,11 @@ textarea.note-area,.hit-overlay,.hl-overlay{
 
 /* ═══ DOCK façon iOS / macOS : verre dépoli, icônes qui grossissent au survol ═══ */
 :root{--dock-h:88px;--dk:46px;}
-body{padding-bottom:var(--dock-h);}
+body{padding-bottom:0;}   /* le texte passe sous le dock transparent ; la marge basse est dans les zones qui défilent */
+textarea.note-area,.hit-overlay,.hl-overlay{padding-bottom:calc(var(--dock-h) + 14px) !important;}
+.note-preview{padding-bottom:calc(var(--dock-h) + 14px) !important;}
+#tabsList{padding-bottom:calc(var(--dock-h) + 10px);}
+@media(max-width:820px){.layout{padding-bottom:var(--dock-h);}}
 .dock{
   position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:40;
   max-width:calc(100vw - 16px);padding:8px 12px 13px;border-radius:26px;
@@ -3746,8 +3750,10 @@ body{padding-bottom:var(--dock-h);}
 #dock .dk.dk-mode[data-mode="edit"]{background:linear-gradient(160deg,#3f7a80,#1f4a4f) !important;border-color:#0f2f33;}
 /* LECTURE : ambre clair, texte sombre */
 #dock .dk.dk-mode[data-mode="read"]{background:linear-gradient(160deg,#fbefc9,#e8c46a) !important;border-color:#b98a1f;color:#4a3410;}
-.dock[data-mode="edit"]{box-shadow:0 0 0 2px rgba(47,93,98,0.55),0 16px 40px rgba(43,38,32,0.22),inset 0 1px 0 rgba(255,255,255,0.7);}
-.dock[data-mode="read"]{box-shadow:0 0 0 2px rgba(201,138,44,0.6),0 16px 40px rgba(43,38,32,0.22),inset 0 1px 0 rgba(255,255,255,0.7);}
+/* Dock transparent : on lit le texte du carnet à travers, seules les icônes captent la souris */
+#dock.dock{background:transparent !important;-webkit-backdrop-filter:none !important;backdrop-filter:none !important;border:none !important;box-shadow:none !important;pointer-events:none;}
+#dock .dk-w,#dock .dock-tools,#dock .dk-sep{pointer-events:auto;}
+#dock .dk-sep{background:rgba(43,38,32,0.3);}
 @media(prefers-reduced-motion:reduce){.dk-w,.dk-w.bounce .dk{transition:none;animation:none;}}
 @media print{.dock{display:none;}}
 </style>
@@ -3776,7 +3782,7 @@ body{padding-bottom:var(--dock-h);}
           <option value="plex">IBM Plex Mono</option>
           <option value="courier">Courier New</option>
         </select>
-      <label class="aff-wrap" id="affWrap" title="Affaire sur laquelle pointer les heures">
+      <label class="aff-wrap" id="affWrap" title="Affaire sur laquelle pointer les heures (propre à cet onglet)">
         <span class="aff-lbl">⏱ Pointer sur</span>
         <input type="text" id="affaireInput" list="affaireList" placeholder="n° / nom d'affaire" autocomplete="off" spellcheck="false" oninput="affaireOnInput(this.value)" onchange="affaireCommit(this.value)">
         <datalist id="affaireList"></datalist>
@@ -5290,6 +5296,7 @@ function jumpToMatch(q){
 
 function renderColumns(){
   renderPathsBar();
+  affaireLoad();
   const rawArea = document.getElementById('rawArea');
   const iaArea = document.getElementById('iaArea');
   const rawDot = document.getElementById('rawDot');
@@ -9287,8 +9294,8 @@ function fontSet(key){
   fontApply(k);
 })();
 
-// ── AFFAIRE DE POINTAGE (rappel : sur quelle affaire pointer les heures) ──
-const AFFAIRE_KEY = 'carnet_affaire', AFFAIRE_HIST_KEY = 'carnet_affaire_hist';
+// ── AFFAIRE DE POINTAGE : propre à chaque onglet (state.tabs[id].affaire) ──
+const AFFAIRE_HIST_KEY = 'carnet_affaire_hist';
 function affaireHist(){ try{ const a = JSON.parse(localStorage.getItem(AFFAIRE_HIST_KEY) || '[]'); return Array.isArray(a) ? a : []; }catch(e){ return []; } }
 function affaireFillList(){
   const dl = document.getElementById('affaireList'); if(!dl) return;
@@ -9297,7 +9304,8 @@ function affaireFillList(){
 }
 function affaireOnInput(v){
   v = (v || '').trim();
-  try{ localStorage.setItem(AFFAIRE_KEY, v); }catch(e){}
+  const t = state && state.tabs && state.tabs[activeId];
+  if(t && t.affaire !== v){ t.affaire = v; persist(); }
   const w = document.getElementById('affWrap'); if(w) w.classList.toggle('on', !!v);
 }
 function affaireCommit(v){
@@ -9306,13 +9314,14 @@ function affaireCommit(v){
   try{ localStorage.setItem(AFFAIRE_HIST_KEY, JSON.stringify(h.slice(0, 12))); }catch(e){}
   affaireFillList();
 }
-(function(){
-  let v = '';
-  try{ v = localStorage.getItem(AFFAIRE_KEY) || ''; }catch(e){}
+function affaireLoad(){
+  const t = state && state.tabs && state.tabs[activeId];
+  const v = (t && t.affaire) || '';
   const i = document.getElementById('affaireInput'); if(i) i.value = v;
   const w = document.getElementById('affWrap'); if(w) w.classList.toggle('on', !!v);
-  affaireFillList();
-})();
+  if(i) i.disabled = !t;
+}
+affaireFillList();
 
 // ── PLAN DES ONGLETS ─────────────────────────────────────────────────────────
 // Colonne masquable (Alt+L) : un dessin de la mise en page de CHAQUE onglet (Marge / Texte), à faire défiler.
