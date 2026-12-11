@@ -2503,6 +2503,7 @@ h1{
   font-family:'Lora',serif;font-weight:700;font-size:1.35rem;letter-spacing:0.01em;
   display:flex;align-items:center;gap:8px;flex-shrink:0;
 }
+h1 .ver{font-family:'IBM Plex Mono',monospace;font-size:0.62rem;font-weight:600;color:var(--ink-soft);border:1px solid var(--line);border-radius:999px;padding:1px 7px;letter-spacing:0.03em;align-self:center;}
 h1 .spine{width:9px;height:22px;border-radius:2px;background:var(--accent);display:inline-block;}
 .search-wrap{position:relative;flex:1;min-width:200px;max-width:420px;}
 .search-wrap input{
@@ -3762,7 +3763,7 @@ textarea.note-area,.hit-overlay,.hl-overlay{padding-bottom:calc(var(--dock-h) + 
 
 <header>
   <div class="header-row">
-    <h1><span class="spine"></span>Carnet</h1>
+    <h1><span class="spine"></span>Carnet<span class="ver" title="Version du carnet">v1.1</span></h1>
     <div class="search-wrap">
       <span class="search-icon">⌕</span>
       <input type="text" id="searchInput" placeholder="Rechercher dans tous les onglets…" oninput="onSearch()">
@@ -3819,7 +3820,7 @@ textarea.note-area,.hit-overlay,.hl-overlay{padding-bottom:calc(var(--dock-h) + 
   <button id="mobileColIA" onclick="setMobileCol('ia')" title="Affiche la colonne Texte (la colonne Marge reste intacte, juste masquée)">👁 Texte</button>
 </div>
 
-<span style="position:fixed;bottom:calc(var(--dock-h) + 10px);right:8px;font-size:9px;color:#c7bfae;z-index:1;pointer-events:none;font-family:monospace;">build 2026-11-12-plan</span>
+<span style="position:fixed;bottom:calc(var(--dock-h) + 10px);right:8px;font-size:9px;color:#c7bfae;z-index:1;pointer-events:none;font-family:monospace;">v1.1 · 2026-12-11</span>
 
 <div class="xp-panel" id="xpPanel" style="display:none;">
   <div class="xp-inner">
@@ -6955,11 +6956,23 @@ function toggleSectionsFold(which){
   });
 });
 
+// Passage en édition : curseur à la fin du texte, vue calée sur la fin (la marge basse laisse ~6 lignes libres)
+function editGoEnd(which, focus){
+  const ta = document.getElementById(which==='raw' ? 'rawArea' : 'iaArea'); if(!ta) return;
+  requestAnimationFrame(()=>{
+    const n = ta.value.length;
+    try{ ta.setSelectionRange(n, n); }catch(e){}
+    if(focus) ta.focus({preventScroll:true});
+    ta.scrollTop = ta.scrollHeight;
+  });
+}
+
 function togglePreview(which){
   const cur = which==='raw' ? rawViewMode : iaViewMode;
   const next = cur === 'preview' ? 'edit' : 'preview';
   if(which==='raw') rawViewMode = next; else iaViewMode = next;
   renderViewState(which);
+  if(next === 'edit') editGoEnd(which, true);
 }
 
 // Bascule globale Édition / Lecture (dock) : les deux colonnes changent ensemble
@@ -6967,6 +6980,7 @@ function toggleModeAll(){
   const toRead = (iaViewMode === 'edit');
   iaViewMode = rawViewMode = toRead ? 'preview' : 'edit';
   renderViewState('raw'); renderViewState('ia');
+  if(!toRead){ editGoEnd('raw', false); editGoEnd('ia', true); }
 }
 function updateDockMode(){
   const b = document.getElementById('dkMode'); if(!b) return;
@@ -6983,6 +6997,7 @@ function toggleAccordion(which){
   const next = cur === 'accordion' ? 'edit' : 'accordion';
   if(which==='raw') rawViewMode = next; else iaViewMode = next;
   renderViewState(which);
+  if(next === 'edit') editGoEnd(which, true);
 }
 
 function handlePreviewLinkClick(e){
