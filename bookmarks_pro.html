@@ -5113,6 +5113,50 @@ const DEFAULT_LAUNCHER = [
 let launcherLinks  = [];
 let launcherEditIdx = null;
 
+// ── Orientation : positions séparées paysage (x,y) / portrait (px,py) ──
+// Paysage = comportement d'origine. Portrait : px,py si déjà placé, sinon les x,y
+// si elles tiennent à l'écran, sinon rangement automatique en grille (non sauvegardé).
+const _lchResolved = new WeakMap();
+let _lchAutoN = 0;
+let _lchAutoMode = false;
+function lchIsPortrait(){ return window.innerHeight > window.innerWidth; }
+function lchPosFields(p){ return lchIsPortrait() ? { px:p.x, py:p.y } : { x:p.x, y:p.y }; }
+function lchStorePos(l, x, y){ if(lchIsPortrait()){ l.px = x; l.py = y; } else { l.x = x; l.y = y; } }
+function lchClampPos(x, y){
+  return { x: Math.max(0, Math.min(x, window.innerWidth - 68)), y: Math.max(0, Math.min(y, window.innerHeight - 90)) };
+}
+function lchResolvePos(lk, i){
+  let pos;
+  if(!lchIsPortrait()){
+    pos = { x: lk.x ?? 80, y: lk.y ?? (160 + i * 110) };
+  } else if(lk.px != null && lk.py != null){
+    pos = { x: lk.px, y: lk.py };
+  } else {
+    const fx = lk.x ?? 80, fy = lk.y ?? (160 + i * 110);
+    if(!_lchAutoMode){
+      pos = { x: fx, y: fy };
+    } else {
+      const cols = Math.max(1, Math.floor((window.innerWidth - 32) / 100));
+      const y0 = window.innerWidth < 700 ? 360 : 160;
+      const busy = launcherLinks.filter(l => l.px != null && l.py != null).map(l => ({ x:l.px, y:l.py }));
+      let n, guard = 0;
+      do {
+        n = _lchAutoN++;
+        pos = { x: 24 + (n % cols) * 100, y: y0 + Math.floor(n / cols) * 110 };
+        guard++;
+      } while(guard < 500 && busy.some(o => Math.abs(o.x - pos.x) < 70 && Math.abs(o.y - pos.y) < 80));
+    }
+  }
+  pos = lchClampPos(pos.x, pos.y);
+  _lchResolved.set(lk, pos);
+  return pos;
+}
+function lchGetXY(l){
+  if(!lchIsPortrait()) return (l.x != null && l.y != null) ? { x:l.x, y:l.y } : null;
+  if(l.px != null && l.py != null) return { x:l.px, y:l.py };
+  return _lchResolved.get(l) || null;
+}
+
 // ── état drag global ──
 const _lch = {
   dragging: false,   // un drag est en cours
@@ -5132,13 +5176,18 @@ function launcherSave(){ return lsSet('dashboard_launcher', JSON.stringify(launc
 function launcherRender(){
   const desktop = document.getElementById('launcherDesktop');
   desktop.innerHTML = '';
+  _lchAutoN = 0;
+  // portrait : si au moins une icône (sans position portrait) sort de l'écran, tout est rangé en grille auto
+  _lchAutoMode = lchIsPortrait() && launcherLinks.some((l, i) => !(l.px != null && l.py != null) &&
+    ((l.x ?? 80) > window.innerWidth - 68 || (l.y ?? (160 + i * 110)) > window.innerHeight - 220));
 
   launcherLinks.forEach((lk, i) => {
     if(lk.hidden && !pvUnlocked) return; // raccourci masqué (protégé par mot de passe)
     const wrap = document.createElement('div');
     wrap.className = 'lch-icon';
-    wrap.style.left = (lk.x ?? 80) + 'px';
-    wrap.style.top  = (lk.y ?? 160 + i * 110) + 'px';
+    const _rp = lchResolvePos(lk, i);
+    wrap.style.left = _rp.x + 'px';
+    wrap.style.top  = _rp.y + 'px';
     wrap.dataset.idx = i;
 
     // ── icône ──
@@ -5268,8 +5317,7 @@ document.addEventListener('mouseup', e => {
     // Sauvegarder la nouvelle position
     const x = Math.round(parseFloat(_lch.el.style.left));
     const y = Math.round(parseFloat(_lch.el.style.top));
-    launcherLinks[_lch.idx].x = x;
-    launcherLinks[_lch.idx].y = y;
+    lchStorePos(launcherLinks[_lch.idx], x, y);
     _lch.el.style.zIndex  = '';
     _lch.el.style.opacity = '';
     _lch.el.style.cursor  = '';
@@ -5353,7 +5401,7 @@ let launcherEditGroup = null, launcherEditSub = -1;
 
 function lchIsGroup(l){ return !!l && l.type === 'group'; }
 function lchGroupVisibleItems(g){ return (g.items || []).filter(it => !it.hidden || pvUnlocked); }
-function lchLinkToGroupItem(l){ const { x, y, type, ...rest } = l; return rest; }
+function lchLinkToGroupItem(l){ const { x, y, px, py, type, ...rest } = l; return rest; }
 
 function lchToast(msg){
   const old = document.getElementById('lchToast'); if(old) old.remove();
@@ -5555,7 +5603,7 @@ function groupItemToDesktop(g, j){
   const prevLinks = launcherLinks.slice(), prevItems = g.items.slice();
   g.items.splice(j, 1);
   const p = _lchNextFreeSpot();
-  launcherLinks.push({ ...it, x:p.x, y:p.y });
+  launcherLinks.push({ ...it, ...lchPosFields(p) });
   if(!launcherSave()){ launcherLinks = prevLinks; g.items = prevItems; return; }
   launcherRender();
   groupRenderFolder();
@@ -5577,7 +5625,7 @@ function groupDissolve(g){
   if(pos < 0) return;
   const prevLinks = launcherLinks.slice();
   launcherLinks.splice(pos, 1);
-  (g.items || []).forEach(it => { const p = _lchNextFreeSpot(); launcherLinks.push({ ...it, x:p.x, y:p.y }); });
+  (g.items || []).forEach(it => { const p = _lchNextFreeSpot(); launcherLinks.push({ ...it, ...lchPosFields(p) }); });
   if(!launcherSave()){ launcherLinks = prevLinks; return; }
   if(grpOpenObj === g) groupCloseFolder();
   launcherRender();
@@ -5645,7 +5693,7 @@ function groupSaveModal(){
   let target = g;
   if(!target){
     const pos = launcherNextFreePos();
-    target = { type:'group', emoji:groupModalEmoji, name, x:pos.x, y:pos.y, items:[] };
+    target = { type:'group', emoji:groupModalEmoji, name, ...lchPosFields(pos), items:[] };
     launcherLinks.push(target);
   }
   target.name = name; target.emoji = groupModalEmoji;
@@ -5656,7 +5704,7 @@ function groupSaveModal(){
   });
   target.items = items.concat(keepHidden);
   launcherLinks = launcherLinks.filter(l => !moved.includes(l));
-  released.forEach(it => { const p = _lchNextFreeSpot(); launcherLinks.push({ ...it, x:p.x, y:p.y }); });
+  released.forEach(it => { const p = _lchNextFreeSpot(); launcherLinks.push({ ...it, ...lchPosFields(p) }); });
   if(!launcherSave()){
     launcherLinks = prevLinks;
     if(g){ g.items = prevItems; g.name = prevMeta.name; g.emoji = prevMeta.emoji; }
@@ -5856,7 +5904,7 @@ function smAddToDesktop(i){
   const it = smItems[i];
   if(!it) return;
   const pos = _lchNextFreeSpot();
-  const obj = { emoji: it.emoji || '🔗', name: it.name || 'Lien', url: it.url || '', x: pos.x, y: pos.y };
+  const obj = { emoji: it.emoji || '🔗', name: it.name || 'Lien', url: it.url || '', ...lchPosFields(pos) };
   if(it.icon) obj.icon = it.icon;
   if(it.iconId) obj.iconId = it.iconId;
   if(it.noPreview) obj.noPreview = true;
@@ -5873,7 +5921,7 @@ function _lchNextFreeSpot(){
   const stepY = 110, colX = 80, startY = 160;
   let x = Math.max(bounds.minX + 12, colX);
   let y = startY;
-  const taken = launcherLinks.map(l => `${l.x ?? colX},${l.y ?? startY}`);
+  const taken = launcherLinks.map(l => { const e = lchGetXY(l) || { x: l.x ?? colX, y: l.y ?? startY }; return `${e.x},${e.y}`; });
   let guard = 0;
   while(taken.includes(`${x},${y}`) && guard < 200){
     y += stepY;
@@ -6066,8 +6114,9 @@ function launcherNextFreePos(){
   // Reconstituer les colonnes déjà occupées (regroupe les icônes par x le plus proche)
   const cols = {};
   launcherLinks.forEach(l => {
-    const cx = Math.round((l.x||80) / stepX) * stepX;
-    cols[cx] = Math.max(cols[cx] || 0, l.y || 0);
+    const e = lchGetXY(l) || { x: l.x || 80, y: l.y || 0 };
+    const cx = Math.round((e.x||80) / stepX) * stepX;
+    cols[cx] = Math.max(cols[cx] || 0, e.y || 0);
   });
   const colXs = Object.keys(cols).map(Number).sort((a,b)=>a-b);
   // Essaye chaque colonne existante d'abord, puis en ouvre une nouvelle
@@ -6100,14 +6149,14 @@ async function launcherSaveModal(){
     launcherEditGroup.items[launcherEditSub] = obj;
   } else if(launcherEditIdx === null){
     const pos = launcherNextFreePos();
-    const obj = {emoji, name, url, x:pos.x, y:pos.y};
+    const obj = {emoji, name, url, ...lchPosFields(pos)};
     if(launcherModalIcon){ obj.icon = launcherModalIcon; obj.iconId = iconId; }
     if(launcherModalNoPreview) obj.noPreview = true;
     if(launcherModalProtected) obj.hidden = true;
     launcherLinks.push(obj);
   } else {
     const lk = launcherLinks[launcherEditIdx];
-    const obj = {emoji, name, url, x:lk.x, y:lk.y};
+    const obj = {emoji, name, url, x:lk.x, y:lk.y, px:lk.px, py:lk.py};
     if(launcherModalIcon){ obj.icon = launcherModalIcon; obj.iconId = iconId; }
     if(launcherModalNoPreview) obj.noPreview = true;
     if(launcherModalProtected) obj.hidden = true;
@@ -9970,6 +10019,108 @@ function ghLinkGenerate(){
   document.body.appendChild(dock);
   function centerDock(){ dock.scrollLeft = (dock.scrollWidth - dock.clientWidth)/2; }
   centerDock(); window.addEventListener('resize', centerDock); window.addEventListener('load', centerDock);
+})();
+</script>
+
+<!-- ═══════ ADAPTATION ORIENTATION (portrait / paysage) ═══════ -->
+<style id="orientationStyles">
+html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+/* hauteur réelle de l'écran (barres du navigateur mobile) */
+@supports (height:100dvh){
+  .col-left{ height:100dvh; }
+  .ha-sidebar{ height:100dvh; }
+}
+/* PORTRAIT : les widgets du bas ne recouvrent plus le dock */
+@media (orientation:portrait){
+  #natoWidget, #pwdWidget, #pointeuseWidget, #citationWidget{ bottom:calc(132px + env(safe-area-inset-bottom,0px)); }
+  #natoWidgetRevive, #pwdWidgetRevive{ bottom:calc(132px + env(safe-area-inset-bottom,0px)); }
+  #eStopWidget, #eStopRevive{ bottom:calc(290px + env(safe-area-inset-bottom,0px)); }
+  #natoWidget{ max-width:calc(50vw - 32px); }
+  #pwdWidget{ max-width:calc(50vw - 32px); }
+}
+/* PORTRAIT ÉTROIT (téléphone) : on décale pour éviter les chevauchements en haut */
+@media (orientation:portrait) and (max-width:700px){
+  #clockWidget{ top:104px; }
+  #haTW{ top:150px; }
+  #natoWidget, #pwdWidget{ max-width:calc(100vw - 32px); }
+  #pointeuseWidget, #citationWidget{ max-width:calc(100vw - 32px); }
+  #pwdWidget, #pwdWidgetRevive{ bottom:calc(300px + env(safe-area-inset-bottom,0px)); }
+  #eStopWidget, #eStopRevive{ bottom:calc(430px + env(safe-area-inset-bottom,0px)); }
+}
+/* PAYSAGE BAS (téléphone couché) : panneaux plus compacts */
+@media (orientation:landscape) and (max-height:520px){
+  #editorPanel{ height:70vh; max-height:70vh; }
+  #smPanel{ max-height:60vh; }
+}
+</style>
+<script id="orientationLayer">
+(function(){
+  const KEY = 'dashboard_orient_widgets_v1';
+  const IDS = ['clockWidget','meteoWidget','weekWidget','eStopWidget','pwdWidget','natoWidget','haTW','citationWidget','pointeuseWidget'];
+  const isP  = () => window.innerHeight > window.innerWidth;
+  const key  = () => isP() ? 'p' : 'l';
+  const load = () => { try{ const s = JSON.parse(localStorage.getItem(KEY) || 'null'); return s && s.p && s.l ? s : { p:{}, l:{} }; }catch(e){ return { p:{}, l:{} }; } };
+  const save = s => { try{ localStorage.setItem(KEY, JSON.stringify(s)); }catch(e){} };
+  // un widget est "géré" seulement s'il a été déplacé par l'utilisateur (left/top inline)
+  const managed = el => !!el && (el.style.left || el.style.top) && el.getBoundingClientRect().width > 0;
+
+  function snapshot(){
+    const s = load(), k = key();
+    IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if(!managed(el)) return;
+      const r = el.getBoundingClientRect();
+      s[k][id] = { l:Math.round(r.left), t:Math.round(r.top), w:window.innerWidth, h:window.innerHeight };
+    });
+    save(s);
+  }
+  function place(el, l, t){
+    const w = el.offsetWidth, h = el.offsetHeight;
+    l = Math.max(0, Math.min(l, window.innerWidth  - w));
+    t = Math.max(0, Math.min(t, window.innerHeight - h));
+    el.style.left = Math.round(l) + 'px';
+    el.style.top  = Math.round(t) + 'px';
+    el.style.right = 'auto'; el.style.bottom = 'auto';
+  }
+  function applyLayout(){
+    const s = load(), k = key(), other = k === 'p' ? 'l' : 'p';
+    IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if(!managed(el)) return;
+      const mine = s[k][id], theirs = s[other][id];
+      if(mine){ place(el, mine.l, mine.t); }
+      else if(theirs){ place(el, theirs.l / theirs.w * window.innerWidth, theirs.t / theirs.h * window.innerHeight); }
+      else { const r = el.getBoundingClientRect(); place(el, r.left, r.top); }
+    });
+  }
+
+  let snapTimer, chgTimer, cur = key();
+  const scheduleSnap = () => { clearTimeout(snapTimer); snapTimer = setTimeout(snapshot, 350); };
+  ['mouseup','touchend','pointerup'].forEach(ev => document.addEventListener(ev, scheduleSnap, true));
+  window.addEventListener('pagehide', snapshot);
+  document.addEventListener('visibilitychange', () => { if(document.hidden) snapshot(); });
+
+  function onChange(){
+    clearTimeout(chgTimer);
+    chgTimer = setTimeout(() => {
+      const n = key();
+      document.documentElement.dataset.orient = n === 'p' ? 'portrait' : 'landscape';
+      if(n === cur) return;
+      cur = n;
+      // icônes du bureau : positions propres à l'orientation
+      try{
+        const dragging = (typeof _lch !== 'undefined') && _lch.moved;
+        if(typeof launcherRender === 'function' && !dragging) launcherRender();
+      }catch(e){ console.warn('orientation: launcherRender', e); }
+      applyLayout();
+    }, 220);
+  }
+  window.addEventListener('resize', onChange);
+  window.addEventListener('orientationchange', onChange);
+  try{ const mq = matchMedia('(orientation:portrait)'); (mq.addEventListener ? mq.addEventListener('change', onChange) : mq.addListener(onChange)); }catch(e){}
+
+  document.documentElement.dataset.orient = cur === 'p' ? 'portrait' : 'landscape';
+  window.addEventListener('load', () => setTimeout(() => { applyLayout(); setTimeout(snapshot, 1200); }, 400));
 })();
 </script>
 </body>
