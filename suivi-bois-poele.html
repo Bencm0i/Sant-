@@ -80,9 +80,9 @@ summary{cursor:pointer;font-weight:600}
 </div>
 
 <details>
-  <summary>⚙️ Paramètres (bois, prix, remise, météo)</summary>
+  <summary>⚙️ Paramètres (bois, prix, remise, météo, élec)</summary>
   <div class="sgrid" id="settings"></div>
-  <div class="note">« DJU » = degrés-jours unitaires : max(0, T° de base − T° moyenne du jour). C'est ce qui relie la conso à la météo. Les DJU annuels normaux (≈2 400 pour Lyon en base 18) sont une valeur indicative à ajuster.</div>
+  <div class="note">« DJU » = degrés-jours unitaires : max(0, T° de base − T° moyenne du jour). C'est ce qui relie la conso à la météo. Les DJU annuels normaux (≈2 400 pour Lyon en base 18) sont une valeur indicative à ajuster. Comparatif élec : tarif HP/HC 6 kVA (défauts = tarif réglementé EDF TTC, août 2026), « part en heures creuses » = proportion de la chaleur qu'on aurait consommée la nuit en chauffage élec, rendement 100 % = radiateurs/convecteurs (mettre ~300 % pour une PAC). Abonnement à 0 pour l'exclure du calcul.</div>
 </details>
 
 <h2><img class="fav" alt="">Indicateurs (KPI)</h2>
@@ -167,8 +167,8 @@ document.querySelectorAll('img.fav').forEach(i=>i.src=FAV);
 
 const $=s=>document.querySelector(s);
 const KEY='poele_bois_v1';
-const DEF={product:'Woodstock densifié Ø 8,5 × 24 cm (XL)',bagPrice:7.99,bagKg:12,logsBag:8,pci:4.6,humid:10,ash:1.5,disc:5,eff:75,infl:3,base:18,djuYear:2400,seasonDays:210,initBags:0,alertBags:7,warnBags:2,city:'Lyon',lat:45.76,lon:4.84};
-const SET=[['product','Produit','text',''],['bagPrice','Prix du sac','number','€'],['bagKg','Poids net / sac','number','kg'],['logsBag','Bûches / sac','number',''],['pci','PCI','number','kWh/kg'],['humid','Humidité brute (max)','number','%'],['ash','Taux de cendres','number','%'],['disc','Remise Leroy Merlin','number','%'],['eff','Rendement poêle','number','%'],['infl','Hausse prix an prochain','number','%'],['base','T° de base DJU','number','°C'],['djuYear','DJU annuels normaux','number',''],['seasonDays','Jours de chauffe (sans météo)','number','j'],['initBags','Stock initial','number','sacs'],['alertBags','Alerte stock bas (notif)','number','sacs'],['warnBags','Stock critique (notif + rouge)','number','sacs'],['city','Ville météo','text',''],['lat','Latitude','number',''],['lon','Longitude','number','']];
+const DEF={product:'Woodstock densifié Ø 8,5 × 24 cm (XL)',bagPrice:7.99,bagKg:12,logsBag:8,pci:4.6,humid:10,ash:1.5,disc:5,eff:75,infl:3,base:18,djuYear:2400,seasonDays:210,initBags:0,alertBags:7,warnBags:2,city:'Lyon',lat:45.76,lon:4.84,elecHP:0.2142,elecHC:0.1589,hcShare:30,elecAbo:190.32,elecEff:100};
+const SET=[['product','Produit','text',''],['bagPrice','Prix du sac','number','€'],['bagKg','Poids net / sac','number','kg'],['logsBag','Bûches / sac','number',''],['pci','PCI','number','kWh/kg'],['humid','Humidité brute (max)','number','%'],['ash','Taux de cendres','number','%'],['disc','Remise Leroy Merlin','number','%'],['eff','Rendement poêle','number','%'],['infl','Hausse prix an prochain','number','%'],['base','T° de base DJU','number','°C'],['djuYear','DJU annuels normaux','number',''],['seasonDays','Jours de chauffe (sans météo)','number','j'],['initBags','Stock initial','number','sacs'],['alertBags','Alerte stock bas (notif)','number','sacs'],['warnBags','Stock critique (notif + rouge)','number','sacs'],['city','Ville météo','text',''],['lat','Latitude','number',''],['lon','Longitude','number',''],['elecHP','Élec : kWh heures pleines','number','€/kWh'],['elecHC','Élec : kWh heures creuses','number','€/kWh'],['hcShare','Élec : part en heures creuses','number','%'],['elecAbo','Élec : abonnement 6 kVA','number','€/an'],['elecEff','Élec : rendement du chauffage','number','%']];
 
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.settings&&j.settings.product==='Woodstock densifié Ø 8,5 XL')j.settings.product=DEF.product;if(j)return{settings:{...DEF,...j.settings},purchases:j.purchases||[],usage:j.usage||[],wx:j.wx||{}}}catch(e){}return{settings:{...DEF},purchases:[],usage:[],wx:{}}}
 let S=load();
@@ -226,6 +226,14 @@ function compute(){
   c.ekwhU0=c.ekwh0/(s.eff/100);c.ekwhU1=c.ekwh1/(s.eff/100);
   c.spent0=S.purchases.reduce((a,p)=>a+p.bags*p.price,0);
   c.spent=S.purchases.reduce((a,p)=>a+p.bags*p.price*(p.disc?1-s.disc/100:1),0);
+  // comparatif chauffage électrique HP/HC (abonnement inclus, au prorata de la période suivie)
+  c.elecKwh=c.used*s.pci*(s.eff/100)/(s.elecEff/100);
+  c.elecPm=s.elecHP*(1-s.hcShare/100)+s.elecHC*s.hcShare/100;
+  c.elecAbo=c.days?s.elecAbo*c.days/365:0;
+  c.elecCost=c.elecKwh*c.elecPm+c.elecAbo;
+  c.woodUsed0=c.used/s.bagKg*s.bagPrice;c.woodUsed1=c.woodUsed0*(1-s.disc/100);
+  c.gain0=c.elecCost-c.woodUsed0;c.gain1=c.elecCost-c.woodUsed1;
+  c.mf=c.days?365/12/c.days:NaN;c.gainM0=c.gain0*c.mf;c.gainM1=c.gain1*c.mf;c.elecM=c.elecCost*c.mf;c.woodM0=c.woodUsed0*c.mf;c.woodM1=c.woodUsed1*c.mf;
   return c;
 }
 
@@ -247,6 +255,8 @@ function renderKPI(c){
   K.push(dual('Coût année prochaine (+'+nf(s.infl,1)+' %)',c.n0!=null?eur(c.n0,0):'—',c.n1!=null?eur(c.n1,0):'—',c.annBags!=null?`sac ≈ ${eur(s.bagPrice*(1+s.infl/100))} / ${eur(s.bagPrice*(1+s.infl/100)*(1-s.disc/100))}`:''));
   K.push(dual('Prix du kWh brut',eur(c.ekwh0,3),eur(c.ekwh1,3),`${eur(s.bagPrice/s.bagKg)}/kg · ${nf(c.kwhBag,1)} kWh/sac`));
   K.push(dual('Prix du kWh utile',eur(c.ekwhU0,3),eur(c.ekwhU1,3),`rendement ${nf(s.eff,0)} %`));
+  K.push(dual('Gain vs élec HP/HC depuis le '+(c.first?dm(c.first)+'/'+c.first.slice(0,4):'début'),c.dates.length?eur(c.gain0,0):'—',c.dates.length?eur(c.gain1,0):'—',c.dates.length?`depuis la 1re saisie, ${c.days} j · élec ≈ ${eur(c.elecCost,0)} (${nf(c.elecKwh,0)} kWh à ${eur(c.elecPm,3)} moy. + abo ${eur(c.elecAbo,0)}) · bois ≈ ${eur(c.woodUsed0,0)} / ${eur(c.woodUsed1,0)}`:'pas encore de conso'));
+  K.push(dual('Gain mensuel estimé vs élec',c.dates.length?eur(c.gainM0,0)+' / mois':'—',c.dates.length?eur(c.gainM1,0)+' / mois':'—',c.dates.length?`moyenne depuis la 1re saisie ramenée à 30,4 j · élec ≈ ${eur(c.elecM,0)}/mois · bois ≈ ${eur(c.woodM0,0)} / ${eur(c.woodM1,0)}/mois`:'pas encore de conso'));
   K.push(kpi('Énergie consommée',nf(c.used*s.pci,0)+' kWh',`utile ≈ ${nf(c.used*s.pci*s.eff/100,0)} kWh`));
   K.push(kpi('Cendres produites',nf(c.used*s.ash/100,1)+' kg',`taux ${nf(s.ash,1)} % · humidité < ${nf(s.humid,0)} %`));
   K.push(kpi('Dépensé à ce jour',eur(c.spent,2),`sans remise ${eur(c.spent0,2)} · économisé ${eur(c.spent0-c.spent,2)}`));
