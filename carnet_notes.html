@@ -2478,14 +2478,14 @@
   --radius:10px;
 }
 *{box-sizing:border-box;margin:0;padding:0;}
-html,body{height:100%;}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;}
 body{
   font-family:'Inter',sans-serif;
   background:
     linear-gradient(var(--paper),var(--paper)),
     repeating-linear-gradient(transparent,transparent 27px,rgba(43,38,32,0.035) 28px);
   color:var(--ink);
-  min-height:100vh;
+  height:100vh;height:100dvh;
   display:flex;
   flex-direction:column;
 }
@@ -3098,6 +3098,7 @@ mark{background:#f3d98a;color:var(--ink);border-radius:2px;}
   display:grid;grid-template-columns:auto 1fr;gap:2px 10px;background:var(--paper-dim);
 }
 .mail-meta .mail-k{font-family:'IBM Plex Mono',monospace;font-size:0.72rem;font-weight:600;}
+.mail-card summary .sec-copy-btn{align-self:flex-start;}
 .mail-card .accordion-body{padding:12px 16px;border-top:1.5px solid var(--line);}
 .mail-card .accordion-body > *:last-child{margin-bottom:0;}
 
@@ -6472,12 +6473,14 @@ function sectionPlainText(item){
   if(head){
     const t = head.querySelector('.tag-accordion-tag'), d = head.querySelector('.tag-accordion-desc');
     if(t) title = t.textContent + (d && d.textContent ? ': ' + d.textContent : '');
+    const ms = head.querySelector('.mail-subject'), mf = head.querySelector('.mail-from');
+    if(ms) title = 'Mail — ' + ms.textContent + (mf ? '\n' + mf.textContent.trim() : '');
   }
   return (title ? title + '\n' : '') + txt.replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function addSectionCopyButtons(container){
-  container.querySelectorAll('details.tag-accordion-item').forEach(item=>{
+  container.querySelectorAll('details.tag-accordion-item, details.mail-card').forEach(item=>{
     const sum = item.querySelector('summary');
     if(!sum || sum.querySelector('.sec-copy-btn')) return;
     const btn = document.createElement('button');
@@ -6861,7 +6864,7 @@ function foldItems(which){
   const mode = which==='raw' ? rawViewMode : iaViewMode;
   const id = which + (mode === 'accordion' ? 'AccordionView' : 'Preview');
   const c = document.getElementById(id);
-  return c ? [...c.querySelectorAll('details.tag-accordion-item, details.accordion-item')] : [];
+  return c ? [...c.querySelectorAll('details.tag-accordion-item, details.accordion-item, details.mail-card')] : [];
 }
 function updateFoldBtn(which){
   const b = document.getElementById(which + 'FoldBtn');
@@ -8444,7 +8447,7 @@ function textareaOffsetTop(area, pos){
   const m = document.createElement('div');
   ['fontFamily','fontSize','fontWeight','lineHeight','letterSpacing','paddingTop','paddingRight','paddingBottom','paddingLeft','tabSize']
     .forEach(k=>{ m.style[k] = cs[k]; });
-  m.style.cssText += ';position:absolute;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:' + area.clientWidth + 'px;';
+  m.style.cssText += ';position:fixed;top:0;left:-99999px;visibility:hidden;white-space:pre-wrap;overflow-wrap:break-word;box-sizing:border-box;width:' + area.clientWidth + 'px;';
   m.textContent = area.value.slice(0, pos);
   document.body.appendChild(m);
   const h = m.offsetHeight;
