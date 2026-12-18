@@ -481,6 +481,11 @@ select option { background: var(--surface2); }
 }
 
 /* ═══ MINI BUTTONS ═══ */
+.zoom-bar { display:flex; flex-wrap:wrap; gap:6px; justify-content:space-between; align-items:center; margin-bottom:12px; }
+.zoom-group { display:flex; gap:4px; flex-wrap:wrap; }
+.zoom-btn { background:transparent; border:1px solid var(--border); color:var(--muted); font-size:10px; padding:4px 9px; border-radius:6px; cursor:pointer; font-family:inherit; }
+.zoom-btn:hover { border-color:var(--gold); color:var(--gold); }
+.zoom-btn.active { border-color:var(--gold); color:var(--gold); background:rgba(200,169,110,0.12); font-weight:700; }
 .mini-btn {
   background: none;
   border: 1px dashed var(--border);
@@ -1244,7 +1249,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
 
 <!-- ═══ HEADER ═══ -->
 <div class="header">
-  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.4</div></div>
+  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.5</div></div>
   <div class="header-btns">
     <span class="version-badge" id="versionBadge" title="numéro de version des données — sert à comparer rapidement PC et smartphone">v0</span>
     <span class="save-status" id="saveStatus">✓ Copié</span>
@@ -1592,6 +1597,19 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
     <div class="section-body" style="padding:16px;">
       <div id="indep-chart-empty" style="display:none;font-size:11px;color:var(--muted);text-align:center;padding:20px 0;">
         Aucun point pour l'instant — renseignez vos dépenses et votre patrimoine : un point est enregistré automatiquement chaque jour.
+      </div>
+      <div class="zoom-bar" id="indep-zoom-bar">
+        <div class="zoom-group" id="indep-zoom-period">
+          <button class="zoom-btn" data-p="30"  onclick="setIndepZoom('period',30)">1 mois</button>
+          <button class="zoom-btn" data-p="90"  onclick="setIndepZoom('period',90)">3 mois</button>
+          <button class="zoom-btn" data-p="180" onclick="setIndepZoom('period',180)">6 mois</button>
+          <button class="zoom-btn" data-p="365" onclick="setIndepZoom('period',365)">1 an</button>
+          <button class="zoom-btn" data-p="0"   onclick="setIndepZoom('period',0)">Tout</button>
+        </div>
+        <div class="zoom-group" id="indep-zoom-y">
+          <button class="zoom-btn" data-y="fit"  onclick="setIndepZoom('y','fit')" title="Ajuste l'axe vertical aux valeurs visibles">🔍 Ajustée</button>
+          <button class="zoom-btn" data-y="full" onclick="setIndepZoom('y','full')" title="Axe de 0 à 60 ans">Échelle 0–60</button>
+        </div>
       </div>
       <canvas id="chart-indep" height="200"></canvas>
       <div id="indep-chart-legend" style="margin-top:12px;font-size:10px;color:var(--muted);display:flex;flex-wrap:wrap;gap:12px;justify-content:center;"></div>
@@ -4289,7 +4307,7 @@ function initLastJsonInfo() {
 function getJSON() {
   const out = JSON.parse(JSON.stringify(DATA));
   out._exportDate = new Date().toISOString();
-  out._codeVersion = "saisie v2.4";
+  out._codeVersion = "saisie v2.5";
   return JSON.stringify(out, null, 2);
 }
 
@@ -6033,7 +6051,17 @@ window.addEventListener('DOMContentLoaded', () => {
     } catch (_) {}
   }
 
+  // Zoom du graphique Indépendance : période (jours, 0 = tout) et échelle verticale
+  window._indepZoom = window._indepZoom || { period: 0, y: 'fit' };
+  window.setIndepZoom = function(kind, val) {
+    window._indepZoom[kind] = val;
+    renderChartIndep();
+  };
+
   function renderChartIndep() {
+    const zoom = window._indepZoom || { period: 0, y: 'fit' };
+    document.querySelectorAll('#indep-zoom-period .zoom-btn').forEach(b => b.classList.toggle('active', +b.dataset.p === zoom.period));
+    document.querySelectorAll('#indep-zoom-y .zoom-btn').forEach(b => b.classList.toggle('active', b.dataset.y === zoom.y));
     const hist = (Array.isArray(DATA.indepHist) ? DATA.indepHist : []).filter(e => e.date && e.val != null);
     const emptyEl  = document.getElementById('indep-chart-empty');
     const canvasEl = document.getElementById('chart-indep');
@@ -6051,9 +6079,16 @@ window.addEventListener('DOMContentLoaded', () => {
     if (emptyEl)  emptyEl.style.display = 'none';
     if (canvasEl) canvasEl.style.display = 'block';
 
-    const sorted = [...hist].sort((a, b) => a.date.localeCompare(b.date));
+    const allSorted = [...hist].sort((a, b) => a.date.localeCompare(b.date));
+    let sorted = allSorted;
+    if (zoom.period > 0) {
+      const cutoff = new Date(Date.now() - zoom.period * 86400000).toISOString().slice(0, 10);
+      const f = allSorted.filter(e => e.date >= cutoff);
+      sorted = f.length >= 2 ? f : allSorted.slice(-2); // au moins 2 points visibles
+    }
     const latest = sorted[sorted.length - 1];
     const first  = sorted[0];
+    const many   = sorted.length > 40;
     if (badge) { badge.textContent = fmtV(latest); badge.className = 'badge ' + window.indepZone(latest.inf ? Infinity : latest.val); }
 
     const labels = sorted.map(e => new Date(e.date).toLocaleDateString('fr-FR', { day:'2-digit', month:'short', year:'2-digit' }));
@@ -6085,6 +6120,14 @@ window.addEventListener('DOMContentLoaded', () => {
         });
       }
     };
+    const vals = data.filter(v => isFinite(v));
+    const yScale = (zoom.y === 'fit' && vals.length)
+      ? (() => {
+          const lo = Math.min(...vals), hi = Math.max(...vals);
+          const pad = Math.max(1, (hi - lo) * 0.15);
+          return { min: Math.max(0, Math.floor(lo - pad)), max: Math.ceil(hi + pad) };
+        })()
+      : { beginAtZero: true, suggestedMax: 60 };
     mkChart('chart-indep', {
       type: 'line',
       plugins: [zonesPlugin],
@@ -6096,12 +6139,13 @@ window.addEventListener('DOMContentLoaded', () => {
         segment: { borderColor: c => zoneColor(c.p1.parsed.y) },
         pointBackgroundColor: data.map(v => zoneColor(v)),
         pointBorderColor:     data.map((v, i) => i === last ? '#fff' : zoneColor(v)),
-        pointRadius:          data.map((_, i) => i === last ? 6 : 4),
+        pointRadius:          data.map((_, i) => i === last ? 6 : (many ? 1.5 : 4)),
         pointHoverRadius: 7,
         fill: false,
-        tension: 0.35,
+        tension: many ? 0.2 : 0.35,
       }] },
       options: {
+        animation: false,
         plugins: {
           legend: { display: false },
           tooltip: {
@@ -6122,8 +6166,8 @@ window.addEventListener('DOMContentLoaded', () => {
           }
         },
         scales: {
-          x: { ticks: { color: '#6b7585', font: { size: 9 }, maxRotation: 30 }, grid: { color: 'rgba(255,255,255,0.04)' } },
-          y: { beginAtZero: true, suggestedMax: 60, ticks: { color: '#6b7585', callback: v => v + ' ans' }, grid: { color: 'rgba(255,255,255,0.04)' } }
+          x: { ticks: { color: '#6b7585', font: { size: 9 }, maxRotation: 30, autoSkip: true, maxTicksLimit: 8 }, grid: { color: 'rgba(255,255,255,0.04)' } },
+          y: { ...yScale, ticks: { color: '#6b7585', callback: v => v + ' ans' }, grid: { color: 'rgba(255,255,255,0.04)' } }
         },
         interaction: { mode: 'nearest', intersect: false }
       }
