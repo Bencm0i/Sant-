@@ -1249,7 +1249,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
 
 <!-- ═══ HEADER ═══ -->
 <div class="header">
-  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.5</div></div>
+  <div class="logo">PAT<span>.</span>SAISIE<div class="codever" id="codeVer">code v2.7</div></div>
   <div class="header-btns">
     <span class="version-badge" id="versionBadge" title="numéro de version des données — sert à comparer rapidement PC et smartphone">v0</span>
     <span class="save-status" id="saveStatus">✓ Copié</span>
@@ -1670,6 +1670,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
     </div>
     <div class="section-body" style="padding:16px;">
       <canvas id="chart-pmv" height="180"></canvas>
+      <div id="pmv-note" style="display:none;margin-top:10px;font-size:10px;color:var(--gold);"></div>
     </div>
   </div>
 
@@ -4308,7 +4309,7 @@ function initLastJsonInfo() {
 function getJSON() {
   const out = JSON.parse(JSON.stringify(DATA));
   out._exportDate = new Date().toISOString();
-  out._codeVersion = "saisie v2.5";
+  out._codeVersion = "saisie v2.7";
   return JSON.stringify(out, null, 2);
 }
 
@@ -5714,6 +5715,7 @@ window.addEventListener('DOMContentLoaded', () => {
     ['boursorama','fortuneo','revolut','natixis'].forEach(bank => {
       (DATA[bank]||[]).forEach(r => { byRisk[Math.min(7,r.risk||1)] += (r.val||0); });
     });
+    byRisk[7] += (k.walletVal || 0);   // wallets BTC self-custody → R7 (comme le Crypto Revolut)
     byRisk[3] += k.scpiVal + k.eeVal;
     byRisk[2] += k.avVal + k.immoAll;
     byRisk[1] += k.ebVal + k.catVal + k.liquide;
@@ -5768,6 +5770,10 @@ window.addEventListener('DOMContentLoaded', () => {
           items[lvl].push({ label: `${bankNames[bank]} · ${r.label}`, val: r.val });
         }
       });
+    });
+    btcWalletRows().forEach(r => {
+      const v = (r.qte || 0) * (r.coursActuel || r.pr || 0);
+      if (v > 0) items[7].push({ label: `Wallet BTC · ${r.nom}`, val: v });
     });
     if (k.scpiVal > 0)  items[3].push({ label:'SCPI',                              val:k.scpiVal });
     if (k.eeVal   > 0)  items[3].push({ label:'Épargne entreprise',                val:k.eeVal });
@@ -5832,6 +5838,12 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function renderChartPMV(k) {
     window._pmvK = k;
+    const noteEl = document.getElementById('pmv-note');
+    if (noteEl) {
+      const sans = btcWalletList().filter(w => (w.qte||0) > 0 && !(w.pr > 0)).map(w => w.nom || 'Wallet BTC');
+      noteEl.style.display = sans.length ? 'block' : 'none';
+      noteEl.textContent = sans.length ? 'ℹ Non compté dans « Wallet BTC » (prix de revient manquant) : ' + sans.join(', ') : '';
+    }
     const btn = document.getElementById('pmv-scale-btn');
     if (btn) btn.textContent = 'Échelle : ' + (window.pmvLog ? 'log' : 'linéaire');
     const items = [
