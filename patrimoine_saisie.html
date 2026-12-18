@@ -1666,6 +1666,7 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
   <div class="section" style="margin-bottom:16px;">
     <div class="section-head">
       <div class="section-title">📈 Plus/moins-values latentes</div>
+      <button type="button" class="mini-btn" id="pmv-scale-btn" style="width:auto;margin:0;padding:4px 10px;font-size:11px;" onclick="togglePmvScale()" title="Basculer échelle linéaire / logarithmique">Échelle : log</button>
     </div>
     <div class="section-body" style="padding:16px;">
       <canvas id="chart-pmv" height="180"></canvas>
@@ -5818,24 +5819,53 @@ window.addEventListener('DOMContentLoaded', () => {
       ${blocks}`;
   }
 
+  // Échelle « log symétrique » : gère les valeurs négatives et nulles (log classique impossible)
+  const PMV_C = 100; // en dessous de ~100 € l'axe reste quasi linéaire
+  const pmvT   = v => Math.sign(v) * Math.log10(1 + Math.abs(v) / PMV_C);
+  const pmvInv = t => Math.sign(t) * PMV_C * (Math.pow(10, Math.abs(t)) - 1);
+  window.pmvLog = (function(){ try { return localStorage.getItem('pmvLog') !== '0'; } catch(e) { return true; } })();
+  window.togglePmvScale = function() {
+    window.pmvLog = !window.pmvLog;
+    try { localStorage.setItem('pmvLog', window.pmvLog ? '1' : '0'); } catch(e) {}
+    if (window._pmvK) renderChartPMV(window._pmvK);
+  };
+
   function renderChartPMV(k) {
+    window._pmvK = k;
+    const btn = document.getElementById('pmv-scale-btn');
+    if (btn) btn.textContent = 'Échelle : ' + (window.pmvLog ? 'log' : 'linéaire');
     const items = [
       {l:'PEA',v:k.pmvPEA},{l:'CTO',v:k.pmvCTO},
       {l:'Revolut',v:k.pmvRev},{l:'Wallet BTC',v:k.pmvWallet},{l:'Épar. Entr.',v:k.pmvEE},
       {l:'Assur. Vie',v:k.pmvAV},{l:'SCPI',v:k.pmvSCPI},
     ].filter(x=>x.v!==0);
     if (!items.length) return;
+    const LOG = window.pmvLog;
+    const yScale = { ticks:{color:'#6b7585',callback:v=>{ const r = LOG?Math.round(pmvInv(v)):v; return (r<0?'-':'')+fmtK(Math.abs(r)); }}, grid:{color:'rgba(255,255,255,0.04)'} };
+    if (LOG) {
+      const maxAbs = Math.max(...items.map(x=>Math.abs(x.v)));
+      const hasNeg = items.some(x=>x.v<0), hasPos = items.some(x=>x.v>0);
+      const steps = [];
+      for (let e = 2; Math.pow(10,e) <= maxAbs * 10; e++) steps.push(Math.pow(10,e));
+      const vals = [0];
+      steps.forEach(st => { if (hasPos) vals.push(pmvT(st)); if (hasNeg) vals.push(-pmvT(st)); });
+      vals.sort((p,q)=>p-q);
+      yScale.afterBuildTicks = ax => { ax.ticks = vals.map(value=>({value})); };
+      yScale.min = hasNeg ? -pmvT(maxAbs) * 1.08 : 0;
+      yScale.max = hasPos ? pmvT(maxAbs) * 1.08 : 0;
+      if (!hasPos) yScale.max = 0;
+    }
     mkChart('chart-pmv', {
       type:'bar',
       data:{
         labels:items.map(x=>x.l),
-        datasets:[{ data:items.map(x=>x.v), backgroundColor:items.map(x=>x.v>=0?'rgba(90,171,122,0.7)':'rgba(192,90,90,0.7)'), borderColor:items.map(x=>x.v>=0?'#5aab7a':'#c05a5a'), borderWidth:1, borderRadius:5, borderSkipped:false }]
+        datasets:[{ data:items.map(x=>LOG?pmvT(x.v):x.v), backgroundColor:items.map(x=>x.v>=0?'rgba(90,171,122,0.7)':'rgba(192,90,90,0.7)'), borderColor:items.map(x=>x.v>=0?'#5aab7a':'#c05a5a'), borderWidth:1, borderRadius:5, borderSkipped:false }]
       },
       options:{
-        plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>(ctx.raw>=0?'+':'')+fmt(ctx.raw)}} },
+        plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>{ const v = items[ctx.dataIndex].v; return (v>=0?'+':'')+fmt(v); }}} },
         scales:{
           x:{ ticks:{color:'#c8cdd8',font:{size:11}}, grid:{display:false} },
-          y:{ ticks:{color:'#6b7585',callback:v=>fmtK(v)}, grid:{color:'rgba(255,255,255,0.04)'} }
+          y:yScale
         }
       }
     });
