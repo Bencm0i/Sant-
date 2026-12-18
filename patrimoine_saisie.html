@@ -4867,6 +4867,8 @@ window.addEventListener('DOMContentLoaded', () => {
     // dans le temps la décote initiale (frais d'entrée ~10%) — sinon le taux serait faussé.
     const capitalInvestiTot = k.peaPR + k.ctoPR + k.revInvPR + k.walletPR + k.eePR + k.avVers + k.scpiPrix;
     const pmvSCPITotal = k.pmvSCPI + k.scpiLoyersPercus;
+    const pmvTotLoyers = pmvTot + k.scpiLoyersPercus;
+    const sgK = v => (v>=0?'+':'−') + fmtK(Math.abs(v));
     const gainPondereTot = k.pmvPEA + k.pmvCTO + k.pmvRev + k.pmvWallet + k.pmvEE + k.pmvAV + pmvSCPITotal;
     const rendementMoyen = capitalInvestiTot > 0 ? (gainPondereTot / capitalInvestiTot * 100) : 0;
     const cards = [
@@ -4877,7 +4879,10 @@ window.addEventListener('DOMContentLoaded', () => {
       // ── MODIFIÉ : P/MV hors SCPI (1re card)
       { label:'P/MV hors SCPI', value: (pmvHorsSCPI>=0?'+':'')+fmtK(pmvHorsSCPI), cls:pmvHorsSCPI>=0?'green':'red', sub:'PEA · CTO · Revolut · EE · AV' },
       // P/MV tout (2e card)
-      { label:'P/MV (tout)', value: (pmvTot>=0?'+':'')+fmtK(pmvTot), cls:pmvTot>=0?'green':'red', sub:'Toutes poches incl. SCPI' },
+      { label:'P/MV (tout, capital)', value: (pmvTot>=0?'+':'')+fmtK(pmvTot), cls:pmvTot>=0?'green':'red', sub:'Toutes poches · SCPI vs prix d\'achat (frais d\'entrée inclus)' },
+      // ── NOUVEAU : P/MV tout, en ajoutant les loyers SCPI perçus (qui remboursent les frais d'entrée)
+      { label:'P/MV (tout + loyers SCPI)', value: sgK(pmvTotLoyers), cls:pmvTotLoyers>=0?'green':'red',
+        sub: k.scpiLoyersPercus>0 ? `dont SCPI : ${sgK(pmvSCPITotal)} (parts ${sgK(k.pmvSCPI)} · loyers perçus ${sgK(k.scpiLoyersPercus)})` : 'Renseignez la date d\'achat des SCPI pour cumuler les loyers' },
       { label:'Revenu mensuel total', value: fmtK(k.revenu), cls:'blue', sub: `Salaire ${fmtK(k.revenuSalaire)} + Loyers ${fmtK(k.revenuLocatif)}` },
       { label:'Dépenses / mois', value: fmtK(k.depMens), cls:'red', sub:'Toutes catégories' },
       { label:'Épargne mensuelle', value: fmtK(epargne), cls:'green', sub:'Revenu (salaire + loyers) − Dépenses' },
