@@ -4117,6 +4117,7 @@ textarea.note-area,.hit-overlay,.hl-overlay{padding-bottom:calc(var(--dock-h) + 
     <span class="dk-sep"></span>
     <button type="button" id="tasksBadge" onclick="toggleTasksPanel()" title="Tâches en cours">✅ 0</button>
     <button type="button" id="margesBadge" onclick="toggleMargesPanel()" title="Lignes balisées (Alt+G)">🔖 0</button>
+    <button type="button" id="dkCalc" title="Calculette (Alt+C)">🧮 Calc</button>
     <span class="dk-sep"></span>
     <button type="button" onclick="document.getElementById('importInput').click()" title="Importer un JSON">📥 Importer</button>
     <button type="button" onclick="exportJSON()" title="Exporter en JSON">📤 Exporter</button>
@@ -10045,6 +10046,70 @@ applyRawHidden();
     ta.addEventListener('input', go);
     ta.addEventListener('keyup', e=>{ if(/^(Arrow|Page|Home|End|Enter)/.test(e.key)) go(); });
   });
+})();
+</script>
+<style>
+#calc{position:fixed;right:16px;bottom:calc(var(--dock-h) + 16px);z-index:45;width:250px;padding:10px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);}
+#calc[hidden]{display:none;}
+#calc .c-head{display:flex;justify-content:space-between;align-items:center;cursor:move;touch-action:none;user-select:none;font-size:.8rem;margin-bottom:6px;}
+#calc input{box-sizing:border-box;width:100%;text-align:right;font:1.15rem 'IBM Plex Mono',monospace;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);}
+#calc output{display:block;text-align:right;min-height:1.4em;padding:3px 9px;font-family:'IBM Plex Mono',monospace;color:var(--accent);cursor:copy;}
+#calc .c-keys{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;}
+#calc .c-keys button{padding:8px 0;font-size:.95rem;}
+#calc .c-keys .eq{background:var(--accent);color:#fff;}
+@media print{#calc{display:none;}}
+</style>
+<div id="calc" role="dialog" aria-label="Calculette" hidden>
+  <div class="c-head"><span>Calculette</span><button type="button" data-a="close" title="Fermer (Échap)">✕</button></div>
+  <input id="calcIn" type="text" autocomplete="off" spellcheck="false" aria-label="Calcul" placeholder="12,5*4+20%">
+  <output id="calcOut" title="Cliquer pour copier"></output>
+  <div class="c-keys"></div>
+</div>
+<script>
+// ── CALCULETTE (widget flottant, sans eval) ──
+(function(){
+  const box=document.getElementById('calc'), inp=document.getElementById('calcIn'), out=document.getElementById('calcOut'), btn=document.getElementById('dkCalc'), head=box.querySelector('.c-head');
+  function calc(src){
+    const s=src.replace(/\s/g,'').replace(/,/g,'.').replace(/[×x]/g,'*').replace(/÷/g,'/').replace(/−/g,'-');
+    const t=s.match(/\d+\.?\d*|\.\d+|π|√|./g)||[]; let p=0, pct=false;
+    const sum=()=>{ let v=prod(); while(t[p]==='+'||t[p]==='-'){ const op=t[p++]; let r=prod(); if(pct) r*=v; v=op==='+'?v+r:v-r; } return v; };
+    const prod=()=>{ let v=unary(), alone=pct; while(t[p]==='*'||t[p]==='/'){ const op=t[p++], r=unary(); v=op==='*'?v*r:v/r; alone=false; } pct=alone; return v; };
+    const unary=()=>{ if(t[p]==='-'){ p++; return -unary(); } if(t[p]==='+'){ p++; return unary(); } if(t[p]==='√'){ p++; return Math.sqrt(unary()); } return power(); };
+    const power=()=>{ let v=atom(); if(t[p]==='^'){ p++; v=Math.pow(v,unary()); pct=false; } return v; };
+    const atom=()=>{ let v;
+      if(t[p]==='('){ p++; v=sum(); if(t[p]===')') p++; else if(p<t.length) throw 0; }
+      else if(t[p]==='π'){ p++; v=Math.PI; }
+      else { v=Number(t[p++]); if(Number.isNaN(v)) throw 0; }
+      pct=false; if(t[p]==='%'){ p++; v/=100; pct=true; } return v; };
+    const v=sum(); if(p<t.length||!Number.isFinite(v)) throw 0;
+    return String(Number(v.toPrecision(12))).replace('.',',');
+  }
+  const show=()=>{ try{ out.textContent=inp.value?'= '+calc(inp.value):''; }catch(e){ out.textContent='…'; } };
+  const valid=()=>{ try{ inp.value=calc(inp.value); show(); }catch(e){ out.textContent='Calcul incomplet ou impossible'; } };
+  function toggle(open){ box.hidden=!open; btn.classList.toggle('active',open); if(open) inp.focus(); }
+  ['C','(',')','⌫','√','^','π','%','7','8','9','÷','4','5','6','×','1','2','3','−','0',',','=','+'].forEach(k=>{
+    const b=document.createElement('button'); b.type='button'; b.textContent=k; if(k==='=') b.className='eq';
+    b.onclick=()=>{
+      if(k==='=') valid();
+      else if(k==='C'){ inp.value=''; show(); }
+      else { let a=inp.selectionStart, z=inp.selectionEnd; if(k==='⌫'&&a===z) a=Math.max(0,a-1); inp.setRangeText(k==='⌫'?'':k,a,z,'end'); show(); }
+      inp.focus();
+    };
+    box.querySelector('.c-keys').appendChild(b);
+  });
+  inp.addEventListener('input',show);
+  out.onclick=()=>{ const v=out.textContent.replace('= ',''); if(!out.textContent.startsWith('= ')) return; navigator.clipboard.writeText(v).then(()=>{ out.textContent='Copié : '+v; },()=>{ out.textContent='Copie refusée : '+v; }); };
+  box.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); toggle(false); }
+    else if(e.key==='Enter'&&e.target===inp){ e.preventDefault(); valid(); }
+  });
+  btn.onclick=()=>toggle(box.hidden);
+  box.querySelector('[data-a=close]').onclick=()=>toggle(false);
+  document.addEventListener('keydown',e=>{ if(e.altKey&&!e.ctrlKey&&!e.metaKey&&e.code==='KeyC'){ e.preventDefault(); toggle(box.hidden); } });
+  let d=null;
+  head.addEventListener('pointerdown',e=>{ if(e.target.closest('button')) return; const r=box.getBoundingClientRect(); d={x:e.clientX-r.left,y:e.clientY-r.top}; head.setPointerCapture(e.pointerId); });
+  head.addEventListener('pointermove',e=>{ if(!d) return; box.style.left=Math.max(0,Math.min(innerWidth-box.offsetWidth,e.clientX-d.x))+'px'; box.style.top=Math.max(0,Math.min(innerHeight-box.offsetHeight,e.clientY-d.y))+'px'; box.style.right=box.style.bottom='auto'; });
+  head.addEventListener('pointerup',()=>{ d=null; });
 })();
 </script>
 </body>
