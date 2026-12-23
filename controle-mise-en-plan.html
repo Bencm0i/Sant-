@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contrôle de mise en plan</title>
+<style>
+:root{color-scheme:light;--fond:#dfe5ea;--feuille:#fff;--encre:#14202b;--gris:#5b6975;--trait:#8c9aa6;--cote:#1557b0;--ok:#1c7a4a}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--fond:#10171e;--feuille:#19232d;--encre:#e6edf3;--gris:#9aabb9;--trait:#506272;--cote:#6fb0ff;--ok:#56c98c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--encre);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:860px;margin:auto;padding:16px}
+.feuille{background:var(--feuille);border:2px solid var(--encre);padding:16px}
+h1{margin:0 0 12px;font-size:24px}
+.cartouche{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:1px;background:var(--trait);border:1px solid var(--trait)}
+.cartouche label{background:var(--feuille);padding:6px 8px;font-size:12px;color:var(--gris)}
+input,textarea,button{font:inherit;color:var(--encre);background:var(--feuille)}
+.cartouche input{display:block;width:100%;border:0;font-size:15px}
+.barre{position:sticky;top:0;z-index:2;background:var(--feuille);border:2px solid var(--encre);border-top-width:2px;margin:10px 0;padding:8px 12px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+progress{flex:1;min-width:120px;accent-color:var(--cote)}
+#chrono{font-size:26px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--cote)}
+.barre input{width:56px;border:1px solid var(--trait);padding:2px 4px}
+button{border:1px solid var(--encre);padding:7px 14px;cursor:pointer}
+button.principal{background:var(--cote);border-color:var(--cote);color:var(--feuille)}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--cote);outline-offset:1px}
+details{background:var(--feuille);border:1px solid var(--trait);margin-bottom:8px}
+details.valide{border-color:var(--ok);border-left-width:6px}
+details.bloque{opacity:.55}
+summary{padding:12px;cursor:pointer;font-weight:600;font-size:17px}
+summary span{float:right;font-weight:400;font-size:13px;color:var(--gris)}
+.etape{border-top:1px solid var(--trait);padding:8px 12px}
+.etape label{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.etape input[type=checkbox]{width:20px;height:20px;flex:none;accent-color:var(--ok)}
+textarea{width:100%;margin-top:6px;border:1px dashed var(--trait);padding:5px 8px;resize:vertical}
+.pied{padding:10px 12px;border-top:1px solid var(--trait);display:flex;gap:10px;flex-wrap:wrap}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.vis{display:block;width:150px;max-width:100%;padding:4px;margin:6px 0 0 30px;border-color:var(--trait);cursor:zoom-in}
+.vis.grand{width:440px;cursor:zoom-out}
+.vis svg{display:block;width:100%;overflow:visible;fill:none;stroke:var(--encre);stroke-width:1.2}
+.vis .c{stroke:var(--cote)}.vis .a{stroke:var(--gris);stroke-dasharray:8 3 2 3}.vis .d{stroke-dasharray:4 3}.vis .x{stroke:#d33;stroke-width:2}
+.vis text{fill:var(--encre);stroke:none;font-size:10px;text-anchor:middle}.vis text.c{fill:var(--cote)}
+.releve{display:block;width:100%;margin-top:6px;padding:6px 8px;border:1px solid var(--cote)}
+.cartouche .objet{grid-column:1/-1}
+.cartouche select{display:block;width:100%;border:0;font:inherit;font-size:17px;color:var(--encre);background:var(--feuille)}
+@media print{.releve:placeholder-shown{display:none}}
+@media print{.barre,.pied,.actions,textarea:placeholder-shown{display:none}body{background:#fff}details{opacity:1!important;break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<div class="feuille">
+<h1>Contrôle de mise en plan</h1>
+<div class="cartouche" id="cartouche"></div>
+</div>
+<div class="barre">
+<progress id="avance" value="0" max="1"></progress><strong id="pct"></strong>
+<span id="chrono">00:00</span>
+<label>Pause (min) <input id="duree" type="number" min="0" max="60" value="7"></label>
+<button id="passer" hidden>Passer la pause</button>
+</div>
+<div id="chapitres"></div>
+<div class="actions">
+<button class="principal" id="rapport">Télécharger le rapport</button>
+<button id="imprimer">Imprimer / PDF</button>
+<button id="raz">Nouveau contrôle</button>
+</div>
+</main>
+<script>
+const DATA=[
+["Habillage et cartouche",["Format et échelle corrects","Titre, numéro de plan et indice renseignés","Matière, traitement et revêtement indiqués","Masse renseignée et cohérente","Tolérances générales (ex. ISO 2768) et état de surface général","Auteur, vérificateur et dates","Symbole de projection correct"]],
+["Nomenclature",["Tous les composants présents","Quantités conformes à l’assemblage","Repères (bulles) cohérents avec la nomenclature","Désignations et références commerce exactes","Matières renseignées","Aucune ligne vide ni doublon"]],
+["Vues de base",["Vue principale représentative","Vues projetées suffisantes et bien alignées","Position des vues conforme à la projection","Vues à jour par rapport au modèle 3D","Axes et traits d’axe présents","Arêtes cachées utiles seulement"]],
+["Coupes, sections et détails",["Plans de coupe repérés et fléchés","Hachures correctes","Vues de détail avec échelle indiquée","Formes intérieures toutes lisibles"]],
+["Cotes de base",["Toutes les cotes d’encombrement","Position et diamètre de tous les perçages","Aucune cote manquante pour fabriquer","Pas de cote en double ni de chaîne fermée","Cotes lisibles, sans chevauchement","Cotation depuis les références fonctionnelles","Aucune cote forcée à la main"]],
+["Cotes fonctionnelles et tolérances",["Ajustements (H7, g6…) pertinents","Tolérances des cotes fonctionnelles","Références et tolérances géométriques","Rugosités sur les surfaces fonctionnelles","Filetages, taraudages et profondeurs"]],
+["Soudures et fabrication",["Symboles de soudure complets (ou sans objet)","Chanfreins et congés indiqués","Arêtes à ébavurer précisées","Pièce fabricable et contrôlable"]],
+["Vérification finale",["Orthographe des notes","Indice et tableau de révision à jour","Aucune cote orpheline ni référence perdue","Export PDF / DXF relu"]]
+];
+
+const R=(x,y,w,h,c="")=>`<rect class="${c}" x="${x}" y="${y}" width="${w}" height="${h}"/>`;
+const L=(d,c="")=>`<path class="${c}" d="${d}"/>`;
+const O=(x,y,r,c="")=>`<circle class="${c}" cx="${x}" cy="${y}" r="${r}"/>`;
+const T=(x,y,t,c="")=>`<text class="${c}" x="${x}" y="${y}">${t}</text>`;
+const H=(a,b,y,t)=>L(`M${a} ${y}H${b}M${a+6} ${y-3}L${a} ${y}l6 3M${b-6} ${y-3}L${b} ${y}l-6 3M${a} ${y-6}v12M${b} ${y-6}v12`,"c")+T((a+b)/2,y-4,t,"c");
+const P=R(30,12,60,30);
+const CART=R(5,5,110,60)+R(62,42,53,23)+L("M62 53h53M90 53v12");
+const TAB=R(10,8,100,54)+L("M10 22h100M10 35h100M10 48h100M35 8v54M85 8v54");
+const VIS=[
+[ CART+T(34,30,"A3")+T(88,62,"1:2","c"),
+  CART+T(88,50,"PL-0142","c")+T(76,62,"ind. B","c"),
+  R(12,15,40,40)+T(84,28,"S235")+T(84,44,"Zingué","c"),
+  L("M45 22h30l10 40h-50z")+O(60,17,6)+T(60,48,"2,4 kg","c"),
+  T(60,28,"ISO 2768-mK","c")+L("M45 48l8 12 16-24h20")+T(78,48,"Ra 3,2"),
+  CART+T(36,24,"Dessiné")+T(36,40,"Vérifié")+T(88,62,"date","c"),
+  L("M20 25l35-10v40L20 45z")+O(85,35,20)+O(85,35,10)+L("M12 35h50M60 35h50","a") ],
+[ R(10,30,30,25)+R(40,18,25,37)+R(65,38,20,17)+O(25,15,8,"c")+O(90,15,8,"c")+T(25,19,"1")+T(90,19,"3"),
+  TAB+T(22,32,"Qté")+T(22,45,"4","c")+O(50,40,4)+O(62,40,4)+O(74,40,4)+O(96,40,4),
+  R(10,28,45,30)+L("M32 42L55 14","c")+O(62,11,10,"c")+T(62,15,"2")+T(95,45,"= ligne 2"),
+  TAB+T(60,32,"Vis CHc M6")+T(60,45,"ISO 4762","c")+T(98,32,"8.8"),
+  TAB+T(97,19,"Mat.")+T(97,32,"S235","c")+T(97,45,"C45","c")+T(97,59,"POM","c"),
+  TAB+L("M14 52l92 6M14 58l92-6","x")+T(60,32,"pas de vide") ],
+[ L("M20 55V15h25v20h50v20z")+O(75,45,6),
+  R(10,8,40,25)+R(70,8,20,25)+R(10,45,40,18)+L("M50 8h20M50 33h20M10 33v12M50 33v12","a"),
+  R(10,25,35,25)+R(75,25,15,25)+L("M50 37h20m-6-4l6 4-6 4","c")+T(60,62,"1er dièdre","c"),
+  L("M10 20l20-10 20 10-20 10zM10 20v25l20 10 20-10V20M30 30v25")+L("M62 28a15 15 0 1 1 3 16m-3-16v-9m0 9h9","c")+T(98,40,"3D"),
+  O(60,35,22)+L("M25 35h70M60 3v64","a"),
+  R(25,15,70,40)+L("M45 15v40M75 15v40","d") ],
+[ R(20,20,80,30)+L("M60 8v54","a")+L("M60 10h14m-5-3l5 3-5 3M60 60h14m-5-3l5 3-5 3","c")+T(50,14,"A")+T(50,66,"A"),
+  R(20,15,80,40)+R(48,15,24,40)+L("M20 35l20-20M20 55l28-28M28 55l20-20M72 35l20-20M72 55l28-28M85 55l15-15","c"),
+  R(8,30,50,25)+O(52,32,10,"c")+L("M61 28l16-6","c")+O(94,30,22)+L("M80 40h18V20h14")+T(92,66,"B (5:1)","c"),
+  R(15,15,90,40)+L("M15 28h35v14H15M70 15v25l8 8 8-8V15","d") ],
+[ R(20,8,70,35)+H(20,90,58,"70")+L("M100 8v35M96 8h8M96 43h8","c")+T(111,30,"35","c"),
+  P+O(45,27,7)+O(75,27,7)+H(45,75,58,"30")+T(60,9,"2× Ø8","c"),
+  P+H(30,90,58,"?"),
+  P+H(30,60,58,"30")+H(60,90,58,"30")+L("M35 50l50 16","x")+T(60,9,"60 en trop"),
+  R(20,45,80,18)+H(20,60,32,"40")+H(20,100,14,"80"),
+  P+L("M30 3v62","c")+H(30,55,52,"25")+H(30,90,66,"60")+T(18,30,"réf."),
+  P+H(30,90,58,"&lt;60&gt;")+L("M40 62l40-18","x") ],
+[ R(10,20,35,30)+R(45,28,40,14)+T(92,22,"Ø14 H7/g6","c"),
+  P+H(30,90,58,"60 ±0,1"),
+  R(25,10,70,16)+L("M55 26l-5 8h10zM55 34v8")+R(48,42,14,14)+T(55,53,"A")+R(66,42,48,16,"c")+T(90,54,"⏥ 0,05","c"),
+  L("M10 50h100")+L("M50 36l8 14 14-28h30","c")+T(86,18,"Ra 0,8","c"),
+  R(30,5,60,60)+L("M48 5v45l12 8 12-8V5M43 5v40M77 5v40M43 45h34")+T(104,30,"M10","c") ],
+[ R(10,45,100,12)+R(52,10,12,35)+L("M52 45l-10 0 10-10z","c")+L("M46 40L30 20H8","c")+T(20,16,"a4","c"),
+  L("M20 60V15h65l15 15v30z")+T(96,14,"2×45°","c"),
+  L("M15 55V20h50")+L("M65 20l10 8v27H15","c")+T(94,30,"ébavurer","c"),
+  L("M20 20h50v35H20z")+O(45,37,9)+L("M75 40l10 10 22-28","c") ],
+[ R(25,6,70,58)+L("M35 20h50M35 30h50M35 40h30")+L("M70 48l8 8 14-18","c"),
+  TAB+T(22,19,"Ind.")+T(22,32,"A")+T(22,45,"B","c")+T(60,45,"modif.","c"),
+  P+H(45,75,58,"30")+L("M45 48v-20M75 48v-20","d")+T(60,30,"?","c"),
+  L("M20 6h30l12 12v46H20zM50 6v12h12")+T(41,45,"PDF")+O(88,35,14,"c")+L("M98 45l14 14","c") ]
+];
+const REL=`Format et échelle lus|Titre, n° de plan et indice|Matière et traitement lus|Masse indiquée|Norme de tolérance et Ra général|Noms et dates|Projection (1er ou 3e dièdre)
+Nb de composants plan / 3D|Une quantité contrôlée (repère, qté)|Nb de repères / nb de lignes|Une référence commerce vérifiée|Matières relevées|Nb de lignes du tableau
+Nom de la vue principale|Liste des vues|Projection constatée|Indice du modèle 3D|Vue avec axes contrôlée|Vue contrôlée
+Coupes relevées (A-A, B-B…)|Coupe contrôlée|Détails et échelles|Forme intérieure contrôlée
+Encombrement L × l × h|Nb de perçages et diamètres|Cote recalculée ou testée|Chaîne contrôlée|Zone la plus chargée|Référence de cotation utilisée|Cote comparée au modèle (valeur)
+Ajustements relevés|Cote et tolérance relevées|Références (A, B…) et valeurs|Ra et surface concernée|Filetages et profondeurs
+Symbole et gorge, ou SO|Chanfreins et congés relevés|Note d'ébavurage lue|Procédé de fabrication prévu
+Note relue|Dernier indice et objet|Nb de cotes orphelines|Nom du fichier exporté`.split("\n").map(l=>l.split("|"));
+const CHAMPS=["Numéro de plan","Indice","Désignation","Contrôleur","Date","Objet du plan"];
+const OBJETS=["Pièce usinée","Pièce de tôlerie","Ensemble mécano-soudé","Assemblage / montage","Pièce plastique ou imprimée","Autre"];
+const CLE="controle-mep";
+let E={c:{},ok:{},v:{},fin:0,duree:7};
+try{E=Object.assign(E,JSON.parse(localStorage.getItem(CLE)))}catch(e){}
+const sauve=()=>{try{localStorage.setItem(CLE,JSON.stringify(E))}catch(e){}};
+const $=id=>document.getElementById(id);
+const el=(tag,props={},parent)=>{const n=Object.assign(document.createElement(tag),props);parent&&parent.append(n);return n};
+
+CHAMPS.forEach((nom,i)=>{
+  const l=el("label",{textContent:nom},$("cartouche"));
+  const champ=el(i==5?"select":"input",{oninput:e=>{E.c[i]=e.target.value;sauve()}},l);
+  if(i==5){
+    ["Choisir…",...OBJETS].forEach((o,n)=>el("option",{textContent:o,value:n?o:""},champ));
+    l.className="objet";$("cartouche").prepend(l);
+  }else champ.type=i==4?"date":"text";
+  champ.value=E.c[i]||"";
+});
+
+const blocs=DATA.map(([titre,etapes],s)=>{
+  const d=el("details",{},$("chapitres"));
+  const sum=el("summary",{textContent:(s+1)+". "+titre},d);
+  const etat=el("span",{},sum);
+  const cases=etapes.map((texte,i)=>{
+    const k=s+"-"+i,v=E.v[k]||(E.v[k]={ok:false,r:""});
+    const div=el("div",{className:"etape"},d),l=el("label",{},div);
+    const c=el("input",{type:"checkbox",checked:v.ok},l);
+    el("span",{textContent:texte},l);
+    el("button",{className:"vis",type:"button",title:"Agrandir",ariaLabel:"Agrandir le schéma : "+texte,innerHTML:`<svg viewBox="0 0 120 70">${VIS[s][i]}</svg>`,onclick:e=>e.currentTarget.classList.toggle("grand")},div);
+    el("input",{className:"releve",value:v.l||"",placeholder:"Relevé (recommandé) : "+REL[s][i],ariaLabel:"Relevé sur le plan : "+REL[s][i],oninput:e=>{v.l=e.target.value;delete btn.dataset.ok;sauve();maj()}},div);
+    el("textarea",{rows:1,placeholder:"Remarque",value:v.r,oninput:e=>{v.r=e.target.value;sauve()}},div);
+    c.onchange=()=>{v.ok=c.checked;if(!c.checked)delete E.ok[s];sauve();maj()};
+    return c;
+  });
+  const btn=el("button",{className:"principal",textContent:"Valider le chapitre"},el("div",{className:"pied"},d));
+  btn.onclick=()=>{
+    const vides=etapes.filter((_,i)=>!(E.v[s+"-"+i].l||"").trim()).length;
+    if(vides&&!btn.dataset.ok){btn.dataset.ok=1;btn.textContent=vides+" relevé(s) vide(s) : cliquer pour valider quand même";return}
+    E.ok[s]=true;d.open=false;
+    const suivant=DATA.findIndex((_,n)=>!E.ok[n]);
+    if(suivant>=0)E.fin=Date.now()+E.duree*60000;
+    sauve();maj();
+  };
+  sum.onclick=e=>{if(d.classList.contains("bloque"))e.preventDefault()};
+  return {d,etat,cases,btn};
+});
+
+const reste=()=>Math.max(0,Math.ceil((E.fin-Date.now())/1000));
+function maj(){
+  const courant=DATA.findIndex((_,n)=>!E.ok[n]),pause=reste()>0;
+  let fait=0,total=0;
+  blocs.forEach((b,s)=>{
+    const n=b.cases.filter(c=>c.checked).length;
+    fait+=n;total+=b.cases.length;
+    const r=b.cases.filter((_,i)=>(E.v[s+"-"+i].l||"").trim()).length;
+    const bloque=!E.ok[s]&&(s!==courant||pause);
+    b.d.classList.toggle("valide",!!E.ok[s]);
+    b.d.classList.toggle("bloque",bloque);
+    if(bloque)b.d.open=false;
+    b.btn.disabled=E.ok[s]||n<b.cases.length;
+    b.btn.textContent=E.ok[s]?"Chapitre validé":"Valider le chapitre";
+    b.etat.textContent=E.ok[s]?"Validé":(s===courant&&pause)?"Après la pause":n+" / "+b.cases.length;
+    b.etat.textContent+=", relevés "+r+" / "+b.cases.length;
+  });
+  $("avance").value=fait/total;
+  $("pct").textContent=Math.round(fait/total*100)+" %";
+  $("passer").hidden=!pause;
+  const t=reste();
+  $("chrono").textContent=String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
+}
+function ouvreCourant(){
+  const i=DATA.findIndex((_,n)=>!E.ok[n]);
+  if(i>=0&&!reste())blocs[i].d.open=true;
+}
+function bip(){
+  try{const a=new AudioContext(),o=a.createOscillator();o.connect(a.destination);o.frequency.value=880;o.start();o.stop(a.currentTime+.4)}catch(e){}
+}
+setInterval(()=>{
+  if(!E.fin)return;
+  if(!reste()){E.fin=0;sauve();maj();ouvreCourant();bip()}else maj();
+},500);
+
+$("duree").value=E.duree;
+$("duree").onchange=e=>{E.duree=Math.max(0,Number(e.target.value)||0);sauve()};
+$("passer").onclick=()=>{E.fin=0;sauve();maj();ouvreCourant()};
+$("imprimer").onclick=()=>{blocs.forEach(b=>{b.d.classList.remove("bloque");b.d.open=true});print();maj()};
+$("rapport").onclick=()=>{
+  let t="CONTRÔLE DE MISE EN PLAN\n"+CHAMPS.map((n,i)=>n+" : "+(E.c[i]||"")).join("\n")+"\n";
+  DATA.forEach(([titre,etapes],s)=>{
+    t+="\n"+(s+1)+". "+titre+(E.ok[s]?" (validé)":" (non validé)")+"\n";
+    etapes.forEach((x,i)=>{const v=E.v[s+"-"+i];t+=(v.ok?"[X] ":"[ ] ")+x+(v.l?"\n    Relevé : "+v.l:"")+(v.r?"\n    Remarque : "+v.r:"")+"\n"});
+  });
+  const a=el("a",{href:URL.createObjectURL(new Blob([t],{type:"text/plain"})),download:"controle-"+(E.c[0]||"plan")+".txt"});
+  a.click();
+};
+let arme=false;
+$("raz").onclick=e=>{
+  if(!arme){arme=true;e.target.textContent="Cliquer encore pour tout effacer";setTimeout(()=>{arme=false;e.target.textContent="Nouveau contrôle"},4000);return}
+  try{localStorage.removeItem(CLE)}catch(x){}
+  E={c:{},ok:{},v:{},fin:0,duree:7};sauve();location.reload();
+};
+maj();ouvreCourant();
+</script>
+</body>
+</html>
