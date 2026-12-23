@@ -43,6 +43,7 @@ textarea{width:100%;margin-top:6px;border:1px dashed var(--trait);padding:5px 8p
 .releve{display:block;width:100%;margin-top:6px;padding:6px 8px;border:1px solid var(--cote)}
 .cartouche .objet{grid-column:1/-1}
 .cartouche select{display:block;width:100%;border:0;font:inherit;font-size:17px;color:var(--encre);background:var(--feuille)}
+.outil{margin:6px 0 0 30px;font-size:13px;color:var(--cote)}
 @media print{.releve:placeholder-shown{display:none}}
 @media print{.barre,.pied,.actions,textarea:placeholder-shown{display:none}body{background:#fff}details{opacity:1!important;break-inside:avoid}}
 </style>
@@ -139,6 +140,14 @@ Encombrement L × l × h|Nb de perçages et diamètres|Cote recalculée ou test�
 Ajustements relevés|Cote et tolérance relevées|Références (A, B…) et valeurs|Ra et surface concernée|Filetages et profondeurs
 Symbole et gorge, ou SO|Chanfreins et congés relevés|Note d'ébavurage lue|Procédé de fabrication prévu
 Note relue|Dernier indice et objet|Nb de cotes orphelines|Nom du fichier exporté`.split("\n").map(l=>l.split("|"));
+const OUTILS={
+"0-0":"Design Checker (Pro/Premium), propriétés de la feuille","0-1":"Propriétés personnalisées, Outils > Orthographe","0-2":"Propriétés personnalisées de la pièce","0-3":"Évaluer > Propriétés de masse","0-4":"Design Checker (Pro/Premium)","0-6":"Propriétés de la feuille : type de projection",
+"1-0":"Comparer avec l’arbre de l’assemblage","1-1":"Comparer avec l’arbre de l’assemblage","1-2":"Bulles liées à la nomenclature",
+"2-2":"Propriétés de la feuille : type de projection","2-3":"Reconstruction forcée (Ctrl+Q)","2-4":"Annotations > Trait d’axe et Représentation de taraudage",
+"4-6":"Design Checker : cotes forcées (Pro/Premium)",
+"5-0":"TolAnalyst (Premium) pour les chaînes critiques",
+"7-0":"Outils > Orthographe","7-1":"Comparaison de mises en plan (DrawCompare)","7-2":"Couleur des cotes en suspens, erreurs après Ctrl+Q","7-3":"Relire avec eDrawings ou un lecteur PDF"
+};
 const CHAMPS=["Numéro de plan","Indice","Désignation","Contrôleur","Date","Objet du plan"];
 const OBJETS=["Pièce usinée","Pièce de tôlerie","Ensemble mécano-soudé","Assemblage / montage","Pièce plastique ou imprimée","Autre"];
 const CLE="controle-mep";
@@ -168,6 +177,7 @@ const blocs=DATA.map(([titre,etapes],s)=>{
     const c=el("input",{type:"checkbox",checked:v.ok},l);
     el("span",{textContent:texte},l);
     el("button",{className:"vis",type:"button",title:"Agrandir",ariaLabel:"Agrandir le schéma : "+texte,innerHTML:`<svg viewBox="0 0 120 70">${VIS[s][i]}</svg>`,onclick:e=>e.currentTarget.classList.toggle("grand")},div);
+    if(OUTILS[k])el("div",{className:"outil",textContent:"Outil : "+OUTILS[k]},div);
     el("input",{className:"releve",value:v.l||"",placeholder:"Relevé (recommandé) : "+REL[s][i],ariaLabel:"Relevé sur le plan : "+REL[s][i],oninput:e=>{v.l=e.target.value;delete btn.dataset.ok;sauve();maj()}},div);
     el("textarea",{rows:1,placeholder:"Remarque",value:v.r,oninput:e=>{v.r=e.target.value;sauve()}},div);
     c.onchange=()=>{v.ok=c.checked;if(!c.checked)delete E.ok[s];sauve();maj()};
