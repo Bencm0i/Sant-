@@ -44,6 +44,17 @@ textarea{width:100%;margin-top:6px;border:1px dashed var(--trait);padding:5px 8p
 .cartouche .objet{grid-column:1/-1}
 .cartouche select{display:block;width:100%;border:0;font:inherit;font-size:17px;color:var(--encre);background:var(--feuille)}
 .outil{margin:6px 0 0 30px;font-size:13px;color:var(--cote)}
+.titre{font-weight:500}
+.etats{display:flex;gap:6px;margin:6px 0 0 30px;flex-wrap:wrap}
+.etats button{padding:4px 12px}
+.etats [value=ok][aria-pressed=true]{background:var(--ok);color:var(--feuille)}
+.etats [value=ko][aria-pressed=true]{background:#c62f2f;color:#fff}
+.etats [value=so][aria-pressed=true]{background:var(--gris);color:var(--feuille)}
+.etape.ko{border-left:5px solid #c62f2f}
+body.filtre .etape:not(.ko),body.filtre details:not(:has(.ko)){display:none}
+#bilan{margin-top:12px}#bilan h2{margin:0;font-size:20px}
+@media print{.etats button[aria-pressed=false]{display:none}}
+#tole{margin-top:10px}#tole h2{margin:0;font-size:18px}#tole label{display:block;margin-top:8px}
 @media print{.releve:placeholder-shown{display:none}}
 @media print{.barre,.pied,.actions,textarea:placeholder-shown{display:none}body{background:#fff}details{opacity:1!important;break-inside:avoid}}
 </style>
@@ -54,6 +65,13 @@ textarea{width:100%;margin-top:6px;border:1px dashed var(--trait);padding:5px 8p
 <h1>Contrôle de mise en plan</h1>
 <div class="cartouche" id="cartouche"></div>
 </div>
+<section id="tole" class="feuille" hidden>
+<h2>Tôlerie : matière et épaisseur</h2>
+<p>Matière à privilégier : <b>DX51D+Z275</b> (acier galvanisé). Au-delà de 3 mm, elle n’est pas disponible.</p>
+<label>Matière relevée sur le plan <input id="mat" class="releve" placeholder="DX51D+Z275"></label>
+<label>Épaisseur, au format TH .. <input id="ep" class="releve" placeholder="TH 1,5"></label>
+<p id="alerte" role="status"></p>
+</section>
 <div class="barre">
 <progress id="avance" value="0" max="1"></progress><strong id="pct"></strong>
 <span id="chrono">00:00</span>
@@ -61,7 +79,13 @@ textarea{width:100%;margin-top:6px;border:1px dashed var(--trait);padding:5px 8p
 <button id="passer" hidden>Passer la pause</button>
 </div>
 <div id="chapitres"></div>
+<section id="bilan" class="feuille"><h2 id="verdict"></h2><p id="signe"></p><ul id="corrections"></ul></section>
 <div class="actions">
+<button id="filtre">Second passage : points à corriger</button>
+<button id="fiche">Télécharger les corrections</button>
+<button id="sauver">Enregistrer le contrôle</button>
+<button id="ouvrir">Ouvrir un contrôle</button>
+<input id="fichier" type="file" accept=".json" hidden>
 <button class="principal" id="rapport">Télécharger le rapport</button>
 <button id="imprimer">Imprimer / PDF</button>
 <button id="raz">Nouveau contrôle</button>
@@ -69,7 +93,8 @@ textarea{width:100%;margin-top:6px;border:1px dashed var(--trait);padding:5px 8p
 </main>
 <script>
 const DATA=[
-["Habillage et cartouche",["Format et échelle corrects","Titre, numéro de plan et indice renseignés","Matière, traitement et revêtement indiqués","Masse renseignée et cohérente","Tolérances générales (ex. ISO 2768) et état de surface général","Auteur, vérificateur et dates","Symbole de projection correct"]],
+["Habillage et cartouche",["Format et échelle corrects","Titre, numéro de plan et indice renseignés","Matière et traitement reportés dans le cartouche","Masse renseignée et cohérente","Tolérances générales (ex. ISO 2768) et état de surface général","Auteur, vérificateur et dates","Symbole de projection correct"]],
+["Matière et revêtement",["Matière indiquée avec sa désignation normalisée","Même matière sur le cartouche, la nomenclature et le modèle 3D","Matière disponible à l’approvisionnement","Revêtement ou traitement désigné, ou mention brut","Teinte (RAL) et aspect précisés si peinture","Épaisseur du revêtement prise en compte dans les ajustements","Zones à épargner indiquées (filetages, portées, masses)","Matière et revêtement compatibles avec pliage et soudure"]],
 ["Nomenclature",["Tous les composants présents","Quantités conformes à l’assemblage","Repères (bulles) cohérents avec la nomenclature","Désignations et références commerce exactes","Matières renseignées","Aucune ligne vide ni doublon"]],
 ["Vues de base",["Vue principale représentative","Vues projetées suffisantes et bien alignées","Position des vues conforme à la projection","Vues à jour par rapport au modèle 3D","Axes et traits d’axe présents","Arêtes cachées utiles seulement"]],
 ["Coupes, sections et détails",["Plans de coupe repérés et fléchés","Hachures correctes","Vues de détail avec échelle indiquée","Formes intérieures toutes lisibles"]],
@@ -95,6 +120,14 @@ const VIS=[
   T(60,28,"ISO 2768-mK","c")+L("M45 48l8 12 16-24h20")+T(78,48,"Ra 3,2"),
   CART+T(36,24,"Dessiné")+T(36,40,"Vérifié")+T(88,62,"date","c"),
   L("M20 25l35-10v40L20 45z")+O(85,35,20)+O(85,35,10)+L("M12 35h50M60 35h50","a") ],
+[ R(12,15,96,40)+T(60,39,"DX51D+Z275","c"),
+  R(5,20,32,30)+R(44,20,32,30)+R(83,20,32,30)+T(21,39,"S235")+T(60,39,"S235")+T(99,39,"3D")+L("M38 35h5M77 35h5","c"),
+  L("M20 50h80M25 40h70M30 30h60M20 56h80")+L("M45 16l8 8 16-18","c"),
+  R(20,30,80,22)+L("M20 26h80","c")+T(60,18,"Zingué","c"),
+  R(25,20,35,35)+T(85,35,"RAL","c")+T(85,50,"7035","c"),
+  O(60,36,18)+O(60,36,23,"c")+T(100,20,"+e","c"),
+  R(15,25,90,25)+O(60,37,8)+L("M45 20v35M75 20v35","d")+T(60,14,"épargne","c"),
+  L("M20 20h35a12 12 0 0 1 12 12v30")+L("M80 35l10 10 20-25","c") ],
 [ R(10,30,30,25)+R(40,18,25,37)+R(65,38,20,17)+O(25,15,8,"c")+O(90,15,8,"c")+T(25,19,"1")+T(90,19,"3"),
   TAB+T(22,32,"Qté")+T(22,45,"4","c")+O(50,40,4)+O(62,40,4)+O(74,40,4)+O(96,40,4),
   R(10,28,45,30)+L("M32 42L55 14","c")+O(62,11,10,"c")+T(62,15,"2")+T(95,45,"= ligne 2"),
@@ -133,6 +166,7 @@ const VIS=[
   L("M20 6h30l12 12v46H20zM50 6v12h12")+T(41,45,"PDF")+O(88,35,14,"c")+L("M98 45l14 14","c") ]
 ];
 const REL=`Format et échelle lus|Titre, n° de plan et indice|Matière et traitement lus|Masse indiquée|Norme de tolérance et Ra général|Noms et dates|Projection (1er ou 3e dièdre)
+Désignation relevée|Matière dans le modèle 3D|Format ou stock vérifié|Revêtement relevé|RAL et aspect, ou SO|Cote concernée et surépaisseur|Zones épargnées, ou SO|Point vérifié
 Nb de composants plan / 3D|Une quantité contrôlée (repère, qté)|Nb de repères / nb de lignes|Une référence commerce vérifiée|Matières relevées|Nb de lignes du tableau
 Nom de la vue principale|Liste des vues|Projection constatée|Indice du modèle 3D|Vue avec axes contrôlée|Vue contrôlée
 Coupes relevées (A-A, B-B…)|Coupe contrôlée|Détails et échelles|Forme intérieure contrôlée
@@ -141,18 +175,25 @@ Ajustements relevés|Cote et tolérance relevées|Références (A, B…) et vale
 Symbole et gorge, ou SO|Chanfreins et congés relevés|Note d'ébavurage lue|Procédé de fabrication prévu
 Note relue|Dernier indice et objet|Nb de cotes orphelines|Nom du fichier exporté`.split("\n").map(l=>l.split("|"));
 const OUTILS={
+"1-1":"Propriétés personnalisées liées au modèle 3D",
 "0-0":"Design Checker (Pro/Premium), propriétés de la feuille","0-1":"Propriétés personnalisées, Outils > Orthographe","0-2":"Propriétés personnalisées de la pièce","0-3":"Évaluer > Propriétés de masse","0-4":"Design Checker (Pro/Premium)","0-6":"Propriétés de la feuille : type de projection",
-"1-0":"Comparer avec l’arbre de l’assemblage","1-1":"Comparer avec l’arbre de l’assemblage","1-2":"Bulles liées à la nomenclature",
-"2-2":"Propriétés de la feuille : type de projection","2-3":"Reconstruction forcée (Ctrl+Q)","2-4":"Annotations > Trait d’axe et Représentation de taraudage",
-"4-6":"Design Checker : cotes forcées (Pro/Premium)",
-"5-0":"TolAnalyst (Premium) pour les chaînes critiques",
-"7-0":"Outils > Orthographe","7-1":"Comparaison de mises en plan (DrawCompare)","7-2":"Couleur des cotes en suspens, erreurs après Ctrl+Q","7-3":"Relire avec eDrawings ou un lecteur PDF"
+"2-0":"Comparer avec l’arbre de l’assemblage","2-1":"Comparer avec l’arbre de l’assemblage","2-2":"Bulles liées à la nomenclature",
+"3-2":"Propriétés de la feuille : type de projection","3-3":"Reconstruction forcée (Ctrl+Q)","3-4":"Annotations > Trait d’axe et Représentation de taraudage",
+"5-6":"Design Checker : cotes forcées (Pro/Premium)",
+"6-0":"TolAnalyst (Premium) pour les chaînes critiques",
+"8-0":"Outils > Orthographe","8-1":"Comparaison de mises en plan (DrawCompare)","8-2":"Couleur des cotes en suspens, erreurs après Ctrl+Q","8-3":"Relire avec eDrawings ou un lecteur PDF"
 };
 const CHAMPS=["Numéro de plan","Indice","Désignation","Contrôleur","Date","Objet du plan"];
 const OBJETS=["Pièce usinée","Pièce de tôlerie","Ensemble mécano-soudé","Assemblage / montage","Pièce plastique ou imprimée","Autre"];
 const CLE="controle-mep";
 let E={c:{},ok:{},v:{},fin:0,duree:7};
 try{E=Object.assign(E,JSON.parse(localStorage.getItem(CLE)))}catch(e){}
+if(!E.m){
+  const v={},ok={};
+  for(const k in E.v){const [c,i]=k.split("-").map(Number);v[(c?c+1:0)+"-"+i]=E.v[k]}
+  for(const c in E.ok)ok[+c?+c+1:0]=E.ok[c];
+  E.v=v;E.ok=ok;E.m=1;
+}
 const sauve=()=>{try{localStorage.setItem(CLE,JSON.stringify(E))}catch(e){}};
 const $=id=>document.getElementById(id);
 const el=(tag,props={},parent)=>{const n=Object.assign(document.createElement(tag),props);parent&&parent.append(n);return n};
@@ -173,15 +214,19 @@ const blocs=DATA.map(([titre,etapes],s)=>{
   const etat=el("span",{},sum);
   const cases=etapes.map((texte,i)=>{
     const k=s+"-"+i,v=E.v[k]||(E.v[k]={ok:false,r:""});
-    const div=el("div",{className:"etape"},d),l=el("label",{},div);
-    const c=el("input",{type:"checkbox",checked:v.ok},l);
-    el("span",{textContent:texte},l);
+    if(v.e===undefined)v.e=v.ok?"ok":"";
+    const div=el("div",{className:"etape"},d),l=el("div",{className:"titre"},div);
+        el("span",{textContent:texte},l);
+    const g=el("div",{className:"etats"},div);
+    const peint=()=>{div.classList.toggle("ko",v.e==="ko");[...g.children].forEach(b=>b.setAttribute("aria-pressed",b.value===v.e))};
+    [["ok","OK"],["ko","À corriger"],["so","Sans objet"]].forEach(([val,nom])=>el("button",{type:"button",value:val,textContent:nom,onclick:()=>{
+      v.e=v.e===val?"":val;v.ok=!!v.e;if(!v.e)delete E.ok[s];peint();sauve();maj()}},g));
+    peint();
     el("button",{className:"vis",type:"button",title:"Agrandir",ariaLabel:"Agrandir le schéma : "+texte,innerHTML:`<svg viewBox="0 0 120 70">${VIS[s][i]}</svg>`,onclick:e=>e.currentTarget.classList.toggle("grand")},div);
     if(OUTILS[k])el("div",{className:"outil",textContent:"Outil : "+OUTILS[k]},div);
     el("input",{className:"releve",value:v.l||"",placeholder:"Relevé (recommandé) : "+REL[s][i],ariaLabel:"Relevé sur le plan : "+REL[s][i],oninput:e=>{v.l=e.target.value;delete btn.dataset.ok;sauve();maj()}},div);
-    el("textarea",{rows:1,placeholder:"Remarque",value:v.r,oninput:e=>{v.r=e.target.value;sauve()}},div);
-    c.onchange=()=>{v.ok=c.checked;if(!c.checked)delete E.ok[s];sauve();maj()};
-    return c;
+    el("textarea",{rows:1,placeholder:"Remarque",value:v.r,oninput:e=>{v.r=e.target.value;sauve();maj()}},div);
+    return {get checked(){return !!v.e}};
   });
   const btn=el("button",{className:"principal",textContent:"Valider le chapitre"},el("div",{className:"pied"},d));
   btn.onclick=()=>{
@@ -197,7 +242,32 @@ const blocs=DATA.map(([titre,etapes],s)=>{
 });
 
 const reste=()=>Math.max(0,Math.ceil((E.fin-Date.now())/1000));
+const defauts=()=>DATA.flatMap(([titre,etapes],s)=>etapes.map((x,i)=>({titre,x,v:E.v[s+"-"+i]})).filter(o=>o.v.e==="ko"));
+function tole(){
+  if(E.c[5]!=="Pièce de tôlerie")return "";
+  const m=(E.c[7]||"").trim(),t=(E.c[6]||"").trim().match(/^TH\.?\s*(\d+(?:[.,]\d+)?)$/i);
+  if(!m)return "Matière à relever";
+  if(!t)return "Épaisseur à saisir au format TH .. (ex. TH 1,5)";
+  if(/\+\s*Z/i.test(m)&&parseFloat(t[1].replace(",","."))>3)return "Épaisseur supérieure à 3 mm : n’existe pas en galvanisé";
+  return "";
+}
+function verdict(){
+  const pb=tole();if(pb)return "À reprendre : "+pb;
+  const fini=DATA.every(([,et],s)=>E.ok[s]&&et.every((_,i)=>E.v[s+"-"+i].e));
+  const n=defauts().length;
+  return !fini?"Contrôle en cours ("+n+" à corriger)":n?"À reprendre : "+n+" correction(s)":"Bon pour diffusion";
+}
+const signature=()=>(E.c[5]==="Pièce de tôlerie"?"Matière : "+(E.c[7]||"?")+", épaisseur : "+(E.c[6]||"?")+". ":"")+"Contrôleur : "+(E.c[3]||"non renseigné")+", date : "+(E.c[4]||new Date().toLocaleDateString("fr-FR"));
+function bilan(){
+  $("verdict").textContent=verdict();$("signe").textContent=signature();
+  $("corrections").replaceChildren();
+  defauts().forEach(o=>el("li",{textContent:o.titre+" : "+o.x+(o.v.r?" ("+o.v.r+")":"")},$("corrections")));
+}
 function maj(){
+  bilan();
+  $("tole").hidden=E.c[5]!=="Pièce de tôlerie";
+  $("alerte").textContent=tole()||"Matière et épaisseur renseignées";
+  $("alerte").style.color=tole()?"#c62f2f":"var(--ok)";
   const courant=DATA.findIndex((_,n)=>!E.ok[n]),pause=reste()>0;
   let fait=0,total=0;
   blocs.forEach((b,s)=>{
@@ -236,19 +306,39 @@ $("duree").onchange=e=>{E.duree=Math.max(0,Number(e.target.value)||0);sauve()};
 $("passer").onclick=()=>{E.fin=0;sauve();maj();ouvreCourant()};
 $("imprimer").onclick=()=>{blocs.forEach(b=>{b.d.classList.remove("bloque");b.d.open=true});print();maj()};
 $("rapport").onclick=()=>{
-  let t="CONTRÔLE DE MISE EN PLAN\n"+CHAMPS.map((n,i)=>n+" : "+(E.c[i]||"")).join("\n")+"\n";
+  let t="CONTRÔLE DE MISE EN PLAN\n"+verdict()+"\n"+CHAMPS.map((n,i)=>n+" : "+(E.c[i]||"")).join("\n")+"\n";
   DATA.forEach(([titre,etapes],s)=>{
     t+="\n"+(s+1)+". "+titre+(E.ok[s]?" (validé)":" (non validé)")+"\n";
-    etapes.forEach((x,i)=>{const v=E.v[s+"-"+i];t+=(v.ok?"[X] ":"[ ] ")+x+(v.l?"\n    Relevé : "+v.l:"")+(v.r?"\n    Remarque : "+v.r:"")+"\n"});
+    etapes.forEach((x,i)=>{const v=E.v[s+"-"+i];t+=({ok:"[OK] ",ko:"[À CORRIGER] ",so:"[SANS OBJET] "}[v.e]||"[ ] ")+x+(v.l?"\n    Relevé : "+v.l:"")+(v.r?"\n    Remarque : "+v.r:"")+"\n"});
   });
   const a=el("a",{href:URL.createObjectURL(new Blob([t],{type:"text/plain"})),download:"controle-"+(E.c[0]||"plan")+".txt"});
   a.click();
 };
+const telecharge=(nom,texte)=>el("a",{href:URL.createObjectURL(new Blob([texte],{type:"text/plain"})),download:nom}).click();
+const base=()=>(E.c[0]||"plan")+(E.c[1]?"-"+E.c[1]:"");
+$("fiche").onclick=()=>telecharge("corrections-"+base()+".txt",["Plan : "+base(),verdict(),signature(),"",...defauts().map(o=>"- "+o.titre+" : "+o.x+(o.v.r?"\n  Remarque : "+o.v.r:""))].join("\n"));
+$("sauver").onclick=()=>telecharge("controle-"+base()+".json",JSON.stringify(E));
+$("ouvrir").onclick=()=>$("fichier").click();
+$("fichier").onchange=async e=>{
+  try{
+    const d=JSON.parse(await e.target.files[0].text());
+    if(!d.v||!d.c||!d.ok)throw 0;
+    localStorage.setItem(CLE,JSON.stringify(d));location.reload();
+  }catch(x){$("ouvrir").textContent="Fichier illisible ou sauvegarde bloquée"}
+  e.target.value="";
+};
+$("filtre").onclick=e=>{
+  const actif=document.body.classList.toggle("filtre");
+  e.target.textContent=actif?"Afficher tous les points":"Second passage : points à corriger";
+  if(actif)blocs.forEach((b,s)=>{if(defauts().some(o=>o.titre===DATA[s][0])){b.d.classList.remove("bloque");b.d.open=true}});else maj();
+};
+[["mat",7],["ep",6]].forEach(([id,i])=>{$(id).value=E.c[i]||"";$(id).oninput=e=>{E.c[i]=e.target.value;sauve();maj()}});
+$("cartouche").addEventListener("input",()=>maj());
 let arme=false;
 $("raz").onclick=e=>{
   if(!arme){arme=true;e.target.textContent="Cliquer encore pour tout effacer";setTimeout(()=>{arme=false;e.target.textContent="Nouveau contrôle"},4000);return}
   try{localStorage.removeItem(CLE)}catch(x){}
-  E={c:{},ok:{},v:{},fin:0,duree:7};sauve();location.reload();
+  E={c:{},ok:{},v:{},fin:0,duree:7,m:1};sauve();location.reload();
 };
 maj();ouvreCourant();
 </script>
