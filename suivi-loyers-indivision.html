@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loyers en indivision</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d4e5f'/%3E%3Cg fill='%23fff'%3E%3Crect x='6' y='6' width='9' height='9'/%3E%3Cg opacity='.4'%3E%3Crect x='17' y='6' width='9' height='9'/%3E%3Crect x='6' y='17' width='9' height='9'/%3E%3Crect x='17' y='17' width='9' height='9'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E">
+<style>
+:root{--bg:#eef2f3;--card:#fff;--ink:#16262d;--mut:#5b6e76;--line:#cfdade;--acc:#1d4e5f;--hi:#b4551d;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10191d;--card:#18252a;--ink:#e6eef0;--mut:#9ab0b8;--line:#2e434b;--acc:#7cc3d6;--hi:#f0a06a;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+main{max-width:980px;margin:auto;padding:16px}h1{margin:8px 0;color:var(--acc)}h2{font-size:1.1rem;margin:0 0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin:14px 0}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:5px;padding:6px;max-width:100%}
+button{cursor:pointer}button.on{background:var(--acc);color:var(--card)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}label{display:flex;flex-direction:column;font-size:.85rem;color:var(--mut)}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{padding:5px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}td:first-child,th:first-child{text-align:left}
+td input{width:100px;text-align:right}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.kpi{border-left:4px solid var(--acc);background:var(--card);padding:10px}.kpi b{display:block;font-size:1.45rem}.kpi span{color:var(--mut);font-size:.85rem}
+.box{font-weight:700;color:var(--hi)}small{color:var(--mut)}
+</style>
+</head>
+<body><main>
+<h1>Loyers en indivision</h1>
+<div class="row">
+<label>Année<select id="an"></select></label>
+<label>Ma quote-part (%)<input type="number" data-k="part" style="width:110px"></label>
+<button id="exp">Exporter la sauvegarde</button>
+<label>Importer<input type="file" id="imp" accept=".json"></label>
+</div>
+<p id="msg" role="status"></p>
+<div class="kpis" id="kpis"></div>
+
+<section><h2>Loyers encaissés (montants à 100 %)</h2>
+<div class="row" id="tabs"></div>
+<div class="row" style="margin:10px 0">
+<label>Nom<input id="nom"></label>
+<label>Loyer hors charges<input type="number" id="dl"></label>
+<label>Provision pour charges<input type="number" id="dc"></label>
+<button id="fill">Remplir les mois vides</button>
+</div>
+<div class="wrap"><table id="mois"></table></div></section>
+
+<section><h2>Dépenses payées par l’indivision (à 100 %)</h2>
+<div class="row">
+<label>Libellé<input id="dlib"></label>
+<label>Type<select id="dtype"><option value="d">Déductible (taxe foncière, assurance, travaux, gestion)</option><option value="i">Intérêts d’emprunt</option><option value="n">Non déductible ou récupérable sur le locataire</option></select></label>
+<label>Montant<input type="number" id="dm"></label>
+<button id="add">Ajouter la dépense</button>
+</div>
+<div class="wrap"><table id="deps"></table></div>
+<small>Taxe foncière : saisir la part hors taxe d’ordures ménagères. Charges de copropriété récupérables : « non déductible ».</small></section>
+
+<section><h2>Mon foyer fiscal</h2>
+<div class="row">
+<label>Autre revenu net imposable du foyer<input type="number" data-k="autre"></label>
+<label>Nombre de parts<input type="number" step="0.5" data-k="parts"></label>
+<label>Autres loyers nus bruts du foyer<input type="number" data-k="autresF"></label>
+</div></section>
+
+<section><h2>À déclarer et impôt estimé</h2><div class="wrap"><table id="fisc"></table></div><p id="conseil"></p>
+<small>Location nue (non meublée), revenus 2026 et plus. Barème du budget 2027 adopté le 18/12/2026, à confirmer après promulgation ; il est aussi appliqué aux autres années. Micro-foncier : abattement 30 %, plafond 15 000 €. Prélèvements sociaux : 17,2 %. Non pris en compte : décote, plafonnement du quotient familial, déficits des années précédentes. Au réel, les provisions et charges récupérables sont supposées s’équilibrer ; les autres loyers nus ne comptent que pour le plafond micro. Estimation indicative, pas un conseil fiscal.</small></section>
+</main>
+<script>
+const $=id=>document.getElementById(id),M=['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const eur=n=>n.toLocaleString('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const KEY='loyersIndivision';
+let S={part:25,autre:0,parts:1,autresF:0,apts:[1,2,3,4].map(i=>({nom:'Appartement '+i,l:0,c:0})),ans:{}},an=2026,cur=0;
+try{const s=localStorage.getItem(KEY);if(s)S=JSON.parse(s)}catch(e){$('msg').textContent='Sauvegarde automatique indisponible : utilisez l’export.'}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){$('msg').textContent='Sauvegarde automatique indisponible : utilisez l’export.'}};
+const Y=()=>S.ans[an]||(S.ans[an]={m:{},d:[]});
+const cell=(a,m)=>Y().m[a+'-'+m]||(Y().m[a+'-'+m]={l:'',c:''});
+for(let y=2025;y<=2032;y++)$('an').add(new Option(y,y));$('an').value=an;
+
+function ir(r,p){const q=Math.max(0,r)/p,t=[[11855,0],[30230,.11],[86438,.3],[185919,.41],[Infinity,.45]];let b=0,x=0;for(const[s,k]of t){x+=Math.max(0,Math.min(q,s)-b)*k;b=s}return x*p}
+
+function calc(){
+ const q=S.part/100;let l=0,c=0,n=0;
+ Object.values(Y().m).forEach(v=>{l+=+v.l||0;c+=+v.c||0;if(+v.l>0)n++});
+ const s=t=>Y().d.filter(d=>d.t===t).reduce((a,d)=>a+d.m,0);
+ const d=s('d'),i=s('i'),nd=s('n'),R=l*q,D=d*q+(l?20*S.apts.length*q:0),I=i*q,p=Math.max(1,+S.parts||1),autre=+S.autre||0;
+ const net=R-D-I,deficit=net<0?Math.min(10700,-net-Math.max(0,I-R)):0;
+ const impot=(base,def)=>{const i_=ir(autre+base-def,p)-ir(autre,p),ps=base*.172;return{base,ir:i_,ps,tot:i_+ps}};
+ return{l,c,n,d,i,nd,q,R,D,I,net,deficit,micro:R+(+S.autresF||0)<=15000?impot(R*.7,0):null,reel:impot(Math.max(0,net),deficit)}
+}
+
+function out(){
+ const r=calc(),best=r.micro&&r.micro.tot<=r.reel.tot?r.micro:r.reel;
+ const k=[['Loyers hors charges (100 %)',eur(r.l)],['Ma part des loyers',eur(r.R)],['Ma part des provisions pour charges',eur(r.c*r.q)],['Ma part des dépenses',eur((r.d+r.i+r.nd)*r.q)],['Trésorerie avant impôt',eur((r.l+r.c-r.d-r.i-r.nd)*r.q)],['Impôt estimé',eur(best.tot)],['Trésorerie après impôt',eur((r.l+r.c-r.d-r.i-r.nd)*r.q-best.tot)],['Mois de loyer encaissés',r.n+' / '+S.apts.length*12]];
+ $('kpis').innerHTML=k.map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('');
+ const m=r.micro,v=(o,f)=>o?eur(f(o)):'Non éligible',box=(c,n)=>`<span class="box">${c}</span> ${eur(n)}`;
+ const rows=[['','Micro-foncier','Régime réel'],
+ ['À reporter',m?box('4BE',r.R):'Non éligible',r.net>=0?box('4BA',r.net):r.deficit?box('4BC',r.deficit):'Déficit à reporter'],
+ ['Formulaire','2042','2044 + 2042'],
+ ['Base imposable',v(m,o=>o.base),eur(r.reel.base)],
+ ['Impôt sur le revenu en plus',v(m,o=>o.ir),eur(r.reel.ir)],
+ ['Prélèvements sociaux',v(m,o=>o.ps),eur(r.reel.ps)],
+ ['Total',v(m,o=>o.tot),eur(r.reel.tot)]];
+ const reste=r.net<0?-r.net-r.deficit:0;
+ if(reste>0)rows.push(['Déficit reportable (case 4BB)','',eur(reste)]);
+ $('fisc').innerHTML=rows.map((x,i)=>'<tr>'+x.map(c=>i?`<td>${c}</td>`:`<th>${c}</th>`).join('')+'</tr>').join('');
+ $('conseil').textContent=!r.R?'Saisissez des loyers pour obtenir l’estimation.':!m?'Plafond micro-foncier dépassé : régime réel obligatoire.':m.tot<=r.reel.tot?`Le micro-foncier est le plus favorable (écart : ${eur(r.reel.tot-m.tot)}).`:`Le réel est le plus favorable (gain : ${eur(m.tot-r.reel.tot)}). L’option engage pour 3 ans.`;
+}
+
+function draw(){
+ document.querySelectorAll('[data-k]').forEach(e=>e.value=S[e.dataset.k]);
+ $('tabs').innerHTML=S.apts.map((a,i)=>`<button class="${i==cur?'on':''}" data-a="${i}">${esc(a.nom)}</button>`).join('');
+ const a=S.apts[cur];$('nom').value=a.nom;$('dl').value=a.l||'';$('dc').value=a.c||'';
+ $('mois').innerHTML='<tr><th>Mois</th><th>Loyer HC</th><th>Charges</th></tr>'+M.map((n,m)=>{const v=cell(cur,m);return`<tr><td>${n}</td><td><input type="number" aria-label="Loyer ${n}" data-m="${m}" data-f="l" value="${v.l}"></td><td><input type="number" aria-label="Charges ${n}" data-m="${m}" data-f="c" value="${v.c}"></td></tr>`}).join('');
+ $('deps').innerHTML=Y().d.map((d,i)=>`<tr><td>${esc(d.lib)}</td><td>${{d:'Déductible',i:'Intérêts',n:'Non déductible'}[d.t]||''}</td><td>${eur(d.m)}</td><td><button data-x="${i}">Supprimer</button></td></tr>`).join('');
+ out();
+}
+document.addEventListener('input',e=>{const t=e.target;
+ if(t.dataset.k)S[t.dataset.k]=+t.value;
+ else if(t.dataset.m)cell(cur,t.dataset.m)[t.dataset.f]=t.value;
+ else if(t.id=='dl')S.apts[cur].l=+t.value;
+ else if(t.id=='dc')S.apts[cur].c=+t.value;
+ else return;save();out()});
+$('nom').onchange=e=>{S.apts[cur].nom=e.target.value;save();draw()};
+$('an').onchange=e=>{an=+e.target.value;draw()};
+document.addEventListener('click',e=>{const d=e.target.dataset;
+ if(d.a){cur=+d.a;draw()}
+ if(d.x){Y().d.splice(+d.x,1);save();draw()}});
+$('fill').onclick=()=>{const a=S.apts[cur];M.forEach((_,m)=>{const v=cell(cur,m);if(v.l==='')v.l=a.l;if(v.c==='')v.c=a.c});save();draw()};
+$('add').onclick=()=>{const m=+$('dm').value;if(!m){$('msg').textContent='Indiquez un montant pour la dépense.';return}Y().d.push({lib:$('dlib').value||'Dépense',t:$('dtype').value,m});$('dlib').value=$('dm').value='';save();draw()};
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'}));a.download='loyers-indivision.json';a.click()};
+$('imp').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());if(!j.apts||!j.ans)throw 0;S=j;cur=0;save();draw();$('msg').textContent='Sauvegarde importée.'}catch(x){$('msg').textContent='Ce fichier n’est pas une sauvegarde de cette application.'}};
+draw();
+</script>
+</body></html>
