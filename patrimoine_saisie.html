@@ -5711,12 +5711,12 @@ window.addEventListener('DOMContentLoaded', () => {
         </details>
       </div>`;
 
-    el.innerHTML = patrimoineCard + investiCard + niCard + resumeCard + banquesCard + athCard + pruCard + rendementCard + battleCard + depensesCard + impotCard + achatCard + cards.map(c => `
+    el.innerHTML = patrimoineCard + epargneCard + investiCard + niCard + resumeCard + banquesCard + athCard + pruCard + rendementCard + battleCard + depensesCard + impotCard + achatCard + cards.map(c => `
       <div class="kpi-card${c.full?' full':''}">
         <div class="kpi-card-label">${c.label}</div>
         <div class="kpi-card-value ${c.cls}">${c.value}</div>
         <div class="kpi-card-sub">${c.sub}</div>
-      </div>`).join('') + ageCard + catEchCard + epargneCard;
+      </div>`).join('') + ageCard + catEchCard;
   }
 
   function renderChartPatrimoine(k) {
