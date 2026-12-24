@@ -309,6 +309,11 @@ a.ticker-item:hover {
   70%  { box-shadow: 0 0 0 7px rgba(192,90,90,0); }
   100% { box-shadow: 0 0 0 0 rgba(192,90,90,0); }
 }
+.log-card.dca-done input:not([type=checkbox]), .log-card.dca-done .badge { text-decoration: line-through; opacity: .55; }
+.kpi-acc > summary { cursor: pointer; list-style: none; }
+.kpi-acc > summary::-webkit-details-marker { display: none; }
+.kpi-acc > summary::after { content: '▸ détail'; font-size: 10px; color: var(--muted); }
+.kpi-acc[open] > summary::after { content: '▾ masquer'; }
 .log-card.dca-due { border-color: var(--red); background: rgba(192,90,90,0.08); }
 .badge.red { background: rgba(192,90,90,0.15); border-color: rgba(192,90,90,0.3); color: var(--red); }
 
@@ -3759,24 +3764,44 @@ function dcaStatus(r) {
 }
 
 // Ajoute un mois à une date ISO (YYYY-MM-DD), en gérant les fins de mois (ex: 31 janv. → 28/29 févr.)
+// Calcul en UTC : évite le décalage d'un jour lié au fuseau horaire
 function addOneMonth(dateStr) {
-  const d = new Date(dateStr + 'T00:00:00');
-  const day = d.getDate();
-  d.setMonth(d.getMonth() + 1);
-  if (d.getDate() !== day) d.setDate(0);
-  return d.toISOString().slice(0,10);
+  const [y, m, j] = dateStr.split('-').map(Number);
+  const fin = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(j, fin))).toISOString().slice(0,10);
 }
 
-// Marque un DCA récurrent comme effectué : fait avancer sa date d'un mois (prochaine échéance)
+function moisCourant() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+// DCA coché : reste barré jusqu'à la fin du mois
 function dcaMarkDone(i) {
   const r = DATA.dca[i];
   if (!r) return;
-  r.date = addOneMonth(r.date || todayISO());
-  r.fait = false;
+  r.date = r.date || todayISO();
+  r.fait = true;
+  r.faitMois = [moisCourant(), r.date.slice(0,7)].sort()[1];
   autoSave();
   renderDCA();
-  const dLabel = new Date(r.date+'T00:00:00').toLocaleDateString('fr-FR');
-  showToast(`✓ Effectué — prochaine échéance le ${dLabel}`);
+  showToast('✓ DCA effectué — réinitialisé le mois suivant');
+}
+
+// Mois suivant : décoche et avance la date à la prochaine échéance
+function dcaResetMois() {
+  let change = false;
+  (DATA.dca || []).forEach(r => {
+    if (!r.fait) return;
+    if (!r.faitMois) { r.faitMois = moisCourant(); change = true; }
+    if (r.faitMois >= moisCourant()) return;
+    r.date = r.date || todayISO();
+    while (r.date.slice(0,7) <= r.faitMois) r.date = addOneMonth(r.date);
+    r.fait = false;
+    delete r.faitMois;
+    change = true;
+  });
+  return change;
 }
 
 function renderDCA() {
@@ -3787,7 +3812,7 @@ function renderDCA() {
       const st = dcaStatus(r);
       const dueCls = (!r.fait && r.date && r.date <= todayISO()) ? 'dca-due' : '';
       return `
-    <div class="log-card ${dueCls}">
+    <div class="log-card ${r.fait?'dca-done':dueCls}">
       <div class="log-card-fields">
         <div class="log-card-field">
           <label>Support</label>
@@ -3901,6 +3926,7 @@ function addDcaRow() {
 }
 
 function updateDcaAlerts() {
+  if (dcaResetMois()) { autoSave(); renderDCA(); return; }
   const dot = document.getElementById('dcaAlertDot');
   if (!dot) return;
   const due = (DATA.dca||[]).filter(r => !r.fait && r.date && r.date <= todayISO());
@@ -5643,6 +5669,9 @@ window.addEventListener('DOMContentLoaded', () => {
       <div class="kpi-card full" style="border-top:2px solid ${verdictCol};">
         <div class="kpi-card-label">🛡️ Âge = % sans risque</div>
         <div class="kpi-card-value" style="color:${verdictCol};">${ageVal} ans → cible ${cibleSR} % sans risque</div>
+        <div class="kpi-card-sub" style="color:${verdictCol};">${verdict}</div>
+        <details class="kpi-acc" ${window._accAge?'open':''} ontoggle="window._accAge=this.open">
+        <summary></summary>
         <div class="kpi-card-sub">Cible : ${cibleSR} % sans risque · ${cibleRK} % en risque — base ${fmtK(baseFin)} d'actifs financiers (hors immobilier)</div>
         <div style="margin-top:10px;font-size:10px;color:var(--muted);">CIBLE</div>
         <div style="display:flex;height:10px;border-radius:5px;overflow:hidden;margin-top:3px;background:var(--surface2);">
@@ -5656,19 +5685,38 @@ window.addEventListener('DOMContentLoaded', () => {
           <span style="color:var(--green);">🛡️ Sans risque ${pctSRReel===null?'—':pctSRReel.toFixed(1).replace('.',',')+' %'} · ${fmtK(srReel)}</span>
           <span style="color:var(--red);">⚡ En risque ${pctSRReel===null?'—':(100-pctSRReel).toFixed(1).replace('.',',')+' %'} · ${fmtK(rkReel)}</span>
         </div>
-        <div style="margin-top:8px;font-size:12px;font-weight:700;color:${verdictCol};">${verdict}</div>
         ${sens ? `<div style="font-size:11px;color:var(--muted);margin-top:2px;">${sens}</div>` : ''}
         ${conseilsHTML}
         <div style="font-size:9px;color:var(--muted);margin-top:8px;line-height:1.5;">Sans risque = comptes courants, livrets, espèces, épargne bloquée, compte à terme. En risque = PEA, CTO, Revolut investi (BTC, Or…), PEE, assurance vie, SCPI.</div>
+        </details>
       </div>`;
     }
+
+    // ── CARD ÉPARGNE UNIQUEMENT (livrets, épargne bloquée, comptes à terme) ──
+    const epLignes = [];
+    ['boursorama','fortuneo','revolut'].forEach(b => (DATA[b]||[]).forEach(r => {
+      if (/livret|ldds/i.test(r.label||'') && r.val > 0) epLignes.push({ l: b.charAt(0).toUpperCase() + b.slice(1) + ' · ' + r.label, v: r.val });
+    }));
+    (DATA.investissements?.epargne_bloquee||[]).forEach(r => { if (r.montant > 0) epLignes.push({ l: r.nom || r.type, v: r.montant }); });
+    lvCatLines().forEach(r => { const v = lvMontant(r); if (v > 0) epLignes.push({ l: r.nom || 'Compte à terme', v }); });
+    const epTotal = epLignes.reduce((t, x) => t + x.v, 0);
+    const epargneCard = `
+      <div class="kpi-card full" style="border-top:2px solid var(--green);">
+        <div class="kpi-card-label">💶 Épargne uniquement</div>
+        <div class="kpi-card-value green">${fmt(epTotal)}</div>
+        <div class="kpi-card-sub">Livrets · Épargne bloquée · Compte à terme</div>
+        <details class="kpi-acc" ${window._accEp?'open':''} ontoggle="window._accEp=this.open">
+          <summary></summary>
+          ${epLignes.sort((a,b) => b.v - a.v).map(x => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;padding:4px 0;border-bottom:1px solid var(--border);"><span>${pubEsc(x.l)}</span><span>${fmt(x.v)}</span></div>`).join('') || '<div class="kpi-card-sub">Aucune épargne saisie.</div>'}
+        </details>
+      </div>`;
 
     el.innerHTML = patrimoineCard + investiCard + niCard + resumeCard + banquesCard + athCard + pruCard + rendementCard + battleCard + depensesCard + impotCard + achatCard + cards.map(c => `
       <div class="kpi-card${c.full?' full':''}">
         <div class="kpi-card-label">${c.label}</div>
         <div class="kpi-card-value ${c.cls}">${c.value}</div>
         <div class="kpi-card-sub">${c.sub}</div>
-      </div>`).join('') + ageCard + catEchCard;
+      </div>`).join('') + ageCard + catEchCard + epargneCard;
   }
 
   function renderChartPatrimoine(k) {
@@ -5713,9 +5761,12 @@ window.addEventListener('DOMContentLoaded', () => {
   function renderChartRisque(k) {
     const byRisk = Array(8).fill(0);
     ['boursorama','fortuneo','revolut','natixis'].forEach(bank => {
-      (DATA[bank]||[]).forEach(r => { byRisk[Math.min(7,r.risk||1)] += (r.val||0); });
+      (DATA[bank]||[]).forEach((r,i) => {
+        if (bank === 'revolut' && i === 7 && k.btcRevVal > 0) return; // BTC Revolut compté ci-dessous
+        byRisk[Math.min(7,r.risk||1)] += (r.val||0);
+      });
     });
-    byRisk[7] += (k.walletVal || 0);   // wallets BTC self-custody → R7 (comme le Crypto Revolut)
+    byRisk[7] += (k.btcVal || 0);   // tout le BTC (Revolut + wallets) → R7
     byRisk[3] += k.scpiVal + k.eeVal;
     byRisk[2] += k.avVal + k.immoAll;
     byRisk[1] += k.ebVal + k.catVal + k.liquide;
@@ -5764,13 +5815,15 @@ window.addEventListener('DOMContentLoaded', () => {
     const bankNames = { boursorama:'Boursorama', fortuneo:'Fortuneo', revolut:'Revolut', natixis:'Natixis' };
 
     ['boursorama','fortuneo','revolut','natixis'].forEach(bank => {
-      (DATA[bank]||[]).forEach(r => {
+      (DATA[bank]||[]).forEach((r,i) => {
+        if (bank === 'revolut' && i === 7 && k.btcRevVal > 0) return;
         if ((r.val||0) > 0) {
           const lvl = Math.min(7, r.risk||1);
           items[lvl].push({ label: `${bankNames[bank]} · ${r.label}`, val: r.val });
         }
       });
     });
+    if (k.btcRevVal > 0) items[7].push({ label: 'BTC Revolut', val: k.btcRevVal });
     btcWalletRows().forEach(r => {
       const v = (r.qte || 0) * (r.coursActuel || r.pr || 0);
       if (v > 0) items[7].push({ label: `Wallet BTC · ${r.nom}`, val: v });
@@ -5842,13 +5895,17 @@ window.addEventListener('DOMContentLoaded', () => {
     if (noteEl) {
       const sans = btcWalletList().filter(w => (w.qte||0) > 0 && !(w.pr > 0)).map(w => w.nom || 'Wallet BTC');
       noteEl.style.display = sans.length ? 'block' : 'none';
-      noteEl.textContent = sans.length ? 'ℹ Non compté dans « Wallet BTC » (prix de revient manquant) : ' + sans.join(', ') : '';
+      noteEl.textContent = sans.length ? 'ℹ Non compté dans « BTC » (prix de revient manquant) : ' + sans.join(', ') : '';
     }
     const btn = document.getElementById('pmv-scale-btn');
     if (btn) btn.textContent = 'Échelle : ' + (window.pmvLog ? 'log' : 'linéaire');
+    // +/- value du BTC Revolut (ligne comptée seulement si prix de revient et cours connus)
+    const pmvBtcRev = DATA.investissements.revolut
+      .filter(r => r.ticker==='BTC' || (r.nom||'').toLowerCase().includes('bitcoin'))
+      .reduce((t,r) => t + (r.qte||0)*((r.coursActuel||0)-(r.pr||0)), 0);
     const items = [
       {l:'PEA',v:k.pmvPEA},{l:'CTO',v:k.pmvCTO},
-      {l:'Revolut',v:k.pmvRev},{l:'Wallet BTC',v:k.pmvWallet},{l:'Épar. Entr.',v:k.pmvEE},
+      {l:'Revolut (hors BTC)',v:k.pmvRev-pmvBtcRev},{l:'BTC (Revolut + wallet)',v:pmvBtcRev+k.pmvWallet},{l:'Épar. Entr.',v:k.pmvEE},
       {l:'Assur. Vie',v:k.pmvAV},{l:'SCPI',v:k.pmvSCPI},
     ].filter(x=>x.v!==0);
     if (!items.length) return;
