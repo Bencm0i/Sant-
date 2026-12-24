@@ -251,6 +251,8 @@ function renderKPI(c){
   K.push(kpi('Rythme (14 derniers jours)',c.rate!=null?nf(c.rate,2)+' kg/j':'—',c.fc!=null?`Prévision 7 j : ≈ ${nf(c.fc,0)} kg`:'Prévision 7 j : besoin de la météo'));
   K.push(kpi('Sensibilité météo',c.ratio!=null?nf(c.ratio,3)+' kg/DJU':'—',c.reg?`corrélation r = ${nf(c.reg.r,2)} (R² ${nf(c.reg.r*c.reg.r,2)})`:'données insuffisantes'));
   K.push(dual('Poids nécessaire / an',c.annKg!=null?nf(c.annKg,0)+' kg':'—',c.annKg!=null?nf(c.annKg,0)+' kg':'—',c.annKg!=null?`${c.annBags} sacs · ≈ ${c.annLogs} bûches`:''));
+  const mk=today().slice(0,7),eurMk=c.dates.reduce((a,d)=>d.startsWith(mk)?a+c.ubd[d]:a,0)/s.bagKg*s.bagPrice;
+  K.push(dual('Coût par mois',c.dates.length?eur(c.woodM0,0)+' / mois':'—',c.dates.length?eur(c.woodM1,0)+' / mois':'—',c.dates.length?`moyenne depuis la 1re saisie · ce mois-ci : ${eur(eurMk,0)} / ${eur(eurMk*(1-s.disc/100),0)}`+(c.c0!=null?` · annuel ÷ 12 : ${eur(c.c0/12,0)} / ${eur(c.c1/12,0)}`:''):'pas encore de conso'));
   K.push(dual('Coût annuel estimé',c.c0!=null?eur(c.c0,0):'—',c.c1!=null?eur(c.c1,0):'—',c.annBags!=null?`${c.annBags} sacs à ${eur(s.bagPrice)}`:''));
   K.push(dual('Coût année prochaine (+'+nf(s.infl,1)+' %)',c.n0!=null?eur(c.n0,0):'—',c.n1!=null?eur(c.n1,0):'—',c.annBags!=null?`sac ≈ ${eur(s.bagPrice*(1+s.infl/100))} / ${eur(s.bagPrice*(1+s.infl/100)*(1-s.disc/100))}`:''));
   K.push(dual('Prix du kWh brut',eur(c.ekwh0,3),eur(c.ekwh1,3),`${eur(s.bagPrice/s.bagKg)}/kg · ${nf(c.kwhBag,1)} kWh/sac`));
