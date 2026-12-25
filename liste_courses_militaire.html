@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>TACTICAL LISTS</title>
+<meta name="theme-color" content="#252519">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20viewBox%3D%270%200%2064%2064%27%3E%3Crect%20width%3D%2764%27%20height%3D%2764%27%20rx%3D%2712%27%20fill%3D%27%23252519%27/%3E%3Crect%20x%3D%274%27%20y%3D%274%27%20width%3D%2756%27%20height%3D%2756%27%20rx%3D%279%27%20fill%3D%27none%27%20stroke%3D%27%236b7c3a%27%20stroke-width%3D%274%27/%3E%3Cpath%20d%3D%27M16%2024%2032%2014%2048%2024M16%2036%2032%2026%2048%2036%27%20fill%3D%27none%27%20stroke%3D%27%23d4722a%27%20stroke-width%3D%276%27/%3E%3Cpath%20d%3D%27M20%2046l8%207%2016-15%27%20fill%3D%27none%27%20stroke%3D%27%23e8d8a0%27%20stroke-width%3D%276%27/%3E%3C/svg%3E">
 <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -963,24 +965,14 @@ body {
   color-scheme: dark;
 }
 .modal-due:focus { border-color: var(--orange); }
-
-/* WIZARD */
-.wiz { flex: 1; display: flex; flex-direction: column; padding: 16px; gap: 12px; min-height: 0; }
-.wiz-top { display: flex; justify-content: space-between; font-family: 'Share Tech Mono', monospace; font-size: 12px; color: var(--text-dim); }
-.wiz-bar { height: 6px; background: var(--bg-input); border-radius: 3px; overflow: hidden; flex-shrink: 0; }
-.wiz-fill { height: 100%; background: var(--olive-hi); transition: width 0.2s; }
-.wiz-card { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; background: var(--bg-card); border: 2px solid var(--border-hi); border-radius: 14px; padding: 20px; }
-.wiz-card > :first-child { margin-top: auto; }
-.wiz-card > :last-child { margin-bottom: auto; }
-.wiz-card.hl { border-color: #e8c040; box-shadow: 0 0 14px rgba(232,192,64,0.3); }
-.wiz-name { font-family: 'Barlow Condensed', sans-serif; font-size: 40px; font-weight: 700; line-height: 1.15; color: var(--text-hi); overflow-wrap: anywhere; }
-.wiz-qty { font-family: 'Share Tech Mono', monospace; font-size: 28px; color: var(--orange-hi); background: var(--orange-lo); padding: 4px 16px; border-radius: 8px; }
-.wiz-btn { font-family: 'Barlow Condensed', sans-serif; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; border-radius: 10px; cursor: pointer; border: 1px solid var(--border-hi); background: var(--bg-input); color: var(--beige); padding: 14px; font-size: 15px; }
-.wiz-btn:active { transform: scale(0.97); }
-.wiz-btn:disabled { opacity: 0.35; cursor: default; }
-.wiz-ok { background: var(--olive); border-color: var(--olive-hi); color: var(--beige-hi); font-size: 24px; padding: 22px; }
-.wiz-row { display: flex; gap: 8px; }
-.wiz-row .wiz-btn { flex: 1; }
+.io-actions { margin-left: auto; display: flex; gap: 6px; }
+.io-btn {
+  background: var(--bg-input); border: 1px solid var(--border-hi); border-radius: 6px;
+  color: var(--beige); padding: 0; width: 34px; height: 30px; cursor: pointer;
+  font-family: 'Barlow Condensed', sans-serif; font-size: 15px; font-weight: 700; letter-spacing: 1px;
+}
+.io-btn:hover { border-color: var(--orange); color: var(--orange-hi); }
+#import-modal .modal-body { font-size: 14px; line-height: 1.5; }
 </style>
 </head>
 <body>
@@ -989,13 +981,17 @@ body {
   <div class="app-title">
     <div class="dot"></div>
     TACTICAL <span>LISTS</span>
+    <div class="io-actions">
+      <button class="io-btn" onclick="exportJSON()" title="Sauvegarder dans un fichier JSON" aria-label="Sauver">💾</button>
+      <button class="io-btn" onclick="document.getElementById('import-file').click()" title="Restaurer depuis un fichier JSON" aria-label="Charger">📂</button>
+    </div>
+    <input type="file" id="import-file" accept=".json,application/json" hidden onchange="readImport(this)">
   </div>
   <div class="tabs">
     <div class="tab active" onclick="switchTab(0)">📋 RECAP</div>
     <div class="tab" onclick="switchTab(1)">🛒 ALIM</div>
     <div class="tab" onclick="switchTab(2)">🔧 SPEC</div>
     <div class="tab" onclick="switchTab(3)">✅ TODO</div>
-    <div class="tab" onclick="switchTab(4)">🧭 WIZARD</div>
   </div>
 </div>
 
@@ -1060,11 +1056,6 @@ body {
     </div>
   </div>
 
-  <!-- PAGE 4: WIZARD COURSES -->
-  <div class="page" id="page-wizard">
-    <div class="wiz" id="wizard-content"></div>
-  </div>
-
 </div>
 
 <!-- EDIT MODAL -->
@@ -1107,6 +1098,20 @@ body {
     <div class="modal-footer">
       <button class="modal-cancel" onclick="closeEditModal()">ANNULER</button>
       <button class="modal-save" onclick="saveEdit()">💾 ENREGISTRER</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMPORT MODAL -->
+<div class="modal-overlay" id="import-modal">
+  <div class="modal-box">
+    <div class="modal-handle"></div>
+    <div class="modal-title">📂 CHARGER UNE SAUVEGARDE</div>
+    <div class="modal-body" id="import-info"></div>
+    <div class="modal-footer">
+      <button class="modal-cancel" onclick="closeImport()">ANNULER</button>
+      <button class="modal-save" onclick="applyImport(false)">FUSIONNER</button>
+      <button class="modal-save" id="import-replace" onclick="applyImport(true)">REMPLACER</button>
     </div>
   </div>
 </div>
@@ -1269,6 +1274,7 @@ function renderList(listId) {
   container.querySelectorAll('.item-wrapper').forEach(e => e.remove());
 
   if (items.length === 0) {
+    container.querySelector('.section-header')?.remove();
     empty.style.display = 'block';
     return;
   }
@@ -1639,87 +1645,6 @@ function switchTab(idx) {
   document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', i === idx));
   document.querySelectorAll('.page').forEach((p, i) => p.classList.toggle('active', i === idx));
   if (idx === 0) renderRecap();
-  if (idx === 4) renderWizard();
-}
-
-// ─── WIZARD COURSES (ALIM puis SPEC) ─────────────────────
-let wizSkipped = [];   // articles passés, représentés à la fin
-let wizHistory = [];   // articles validés, pour revenir en arrière
-
-function wizAll() {
-  return [0, 1].flatMap(listId => LISTS[listId].items.map(item => ({ listId, item })));
-}
-
-function wizQueue() {
-  const pending = wizAll().filter(e => !e.item.done);
-  const fresh = pending.filter(e => !wizSkipped.includes(e.item.id));
-  const later = wizSkipped.map(id => pending.find(e => e.item.id === id)).filter(Boolean);
-  return [...fresh, ...later];
-}
-
-function renderWizard() {
-  const box = document.getElementById('wizard-content');
-  const all = wizAll();
-  const queue = wizQueue();
-  const done = all.length - queue.length;
-  const back = `<button class="wiz-btn" onclick="wizBack()" ${wizHistory.length ? '' : 'disabled'}>↩ Précédent</button>`;
-
-  if (!queue.length) {
-    box.innerHTML = `
-      <div class="wiz-card">
-        <div class="wiz-name">${all.length ? '✅ Courses terminées' : '📋 Listes vides'}</div>
-      </div>
-      <div class="wiz-row">${back}</div>`;
-    return;
-  }
-
-  const { listId, item } = queue[0];
-  box.innerHTML = `
-    <div class="wiz-top"><span>${done} / ${all.length} validés</span><span>${queue.length} restant(s)</span></div>
-    <div class="wiz-bar"><div class="wiz-fill" style="width:${done / all.length * 100}%"></div></div>
-    <div class="wiz-card${item.hl ? ' hl' : ''}">
-      <span class="tag ${listId === 0 ? 'tag-alim' : 'tag-spec'}">${listId === 0 ? '🛒 Alim' : '🔧 Spec'}</span>
-      <div class="wiz-name">${item.hl ? '⭐ ' : ''}${escHtml(item.text)}</div>
-      ${item.qty ? `<div class="wiz-qty">×${escHtml(String(item.qty))}</div>` : ''}
-    </div>
-    <button class="wiz-btn wiz-ok" onclick="wizValidate()">✓ Valider</button>
-    <div class="wiz-row">
-      ${back}
-      <button class="wiz-btn" onclick="wizSkip()" ${queue.length > 1 ? '' : 'disabled'}>Passer ⏭</button>
-    </div>`;
-}
-
-function wizSetDone(listId, itemId, value) {
-  const item = LISTS[listId].items.find(i => i.id === itemId);
-  if (!item) return;
-  item.done = value;
-  save(listId);
-  renderList(listId);
-}
-
-function wizValidate() {
-  const cur = wizQueue()[0];
-  if (!cur) return;
-  wizHistory.push({ listId: cur.listId, id: cur.item.id });
-  wizSkipped = wizSkipped.filter(id => id !== cur.item.id);
-  wizSetDone(cur.listId, cur.item.id, true);
-  if (navigator.vibrate) navigator.vibrate(40);
-  renderWizard();
-}
-
-function wizSkip() {
-  const cur = wizQueue()[0];
-  if (!cur) return;
-  wizSkipped = wizSkipped.filter(id => id !== cur.item.id);
-  wizSkipped.push(cur.item.id);
-  renderWizard();
-}
-
-function wizBack() {
-  const last = wizHistory.pop();
-  if (!last) return;
-  wizSetDone(last.listId, last.id, false);
-  renderWizard();
 }
 
 // ─── ALARME URGENTE ──────────────────────────────────────
@@ -1803,6 +1728,82 @@ function alarmDueDismiss() {
 function alarmDueGoto() {
   document.getElementById('alarm-due-overlay').classList.remove('open');
   switchTab(3);
+}
+
+// ─── SAUVEGARDE JSON ─────────────────────────────────────
+let pendingImport = null;
+
+function exportJSON() {
+  const data = { app: 'tactical-lists', version: 1, date: new Date().toISOString(), lists: {} };
+  Object.values(LISTS).forEach(l => data.lists[l.name] = l.items);
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  const d = new Date();
+  const jour = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
+  a.href = url;
+  a.download = `tactical-lists_${jour}.json`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Nettoie un article lu depuis un fichier (les valeurs sont ensuite insérées dans la page)
+function cleanItem(i, listId) {
+  if (!i || typeof i.text !== 'string' || !i.text.trim()) return null;
+  return {
+    id: Number.isFinite(i.id) ? i.id : Date.now() + Math.random(),
+    text: i.text.trim(),
+    qty: i.qty ? String(i.qty).replace(/[<>&"']/g, '').slice(0, 6) : null,
+    done: !!i.done,
+    hl: !!i.hl,
+    prio: listId === 2 ? (['high', 'med', 'low'].includes(i.prio) ? i.prio : 'med') : null,
+    due: listId === 2 && /^\d{4}-\d{2}-\d{2}$/.test(i.due) ? i.due : null,
+    created: Number.isFinite(i.created) ? i.created : Date.now()
+  };
+}
+
+function readImport(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let lists = null;
+    try {
+      const data = JSON.parse(reader.result);
+      if (data.app === 'tactical-lists' && Object.values(LISTS).every(l => Array.isArray(data.lists[l.name]))) {
+        lists = [0, 1, 2].map(id => data.lists[LISTS[id].name].map(i => cleanItem(i, id)).filter(Boolean));
+      }
+    } catch {}
+    pendingImport = lists;
+    document.getElementById('import-info').textContent = lists
+      ? `${file.name} : ${lists[0].length} ALIM, ${lists[1].length} SPEC, ${lists[2].length} TODO. « Fusionner » ajoute les articles absents, « Remplacer » efface les listes actuelles.`
+      : 'Fichier non reconnu. Choisissez une sauvegarde créée avec le bouton 💾.';
+    document.querySelectorAll('#import-modal .modal-save').forEach(b => b.style.display = lists ? '' : 'none');
+    document.getElementById('import-modal').classList.add('open');
+  };
+  reader.readAsText(file);
+}
+
+function closeImport() {
+  pendingImport = null;
+  document.getElementById('import-modal').classList.remove('open');
+}
+
+function applyImport(replace) {
+  if (!pendingImport) return;
+  const known = new Set(replace ? [] : Object.values(LISTS).flatMap(l => l.items.map(i => i.id)));
+  [0, 1, 2].forEach(id => {
+    const added = pendingImport[id].filter(i => !known.has(i.id));
+    LISTS[id].items = replace ? added : [...LISTS[id].items, ...added];
+    save(id);
+    renderList(id);
+  });
+  undoStack = null;
+  document.getElementById('undo-toast').classList.remove('show');
+  renderRecap();
+  closeImport();
 }
 
 // Enter key
