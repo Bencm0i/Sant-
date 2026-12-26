@@ -46,6 +46,9 @@ label input:not([type=checkbox]),label select{display:block;width:100%;margin-to
 <header>
 <span id="logo"></span><h1>Mes sauvegardes</h1>
 <button class="main" onclick="edit()">Ajouter une sauvegarde</button>
+<button onclick="script()">Script « Tout sauvegarder »</button>
+<button onclick="cronScript()">Copier sa ligne crontab</button>
+<select id="freq" aria-label="Fréquence crontab"><option value="0 * * * *">Toutes les heures</option><option value="0 */6 * * *">Toutes les 6 h</option><option value="0 12 * * *">Chaque jour à 12 h</option><option value="0 12 * * 0">Le dimanche à 12 h</option></select>
 <button onclick="openSup()">Supports</button>
 <button onclick="exporter()">Exporter</button>
 <button onclick="imp.click()">Importer</button>
@@ -58,6 +61,7 @@ label input:not([type=checkbox]),label select{display:block;width:100%;margin-to
 <dialog id="dlg"><form method="dialog" id="form">
 <h2>Sauvegarde</h2>
 <label>Nom<input name="nom" required placeholder="Plans SolidWorks"></label>
+<label>Machine source, si elle est distante (facultatif)<input name="msrc" placeholder="guilaptop@192.168.50.234"></label>
 <label>Chemin complet de la source<input name="src" required placeholder="/home/moi/Documents/plans"></label>
 <label>La source est<select name="type"><option value="dir">un dossier (copie de son contenu)</option><option value="file">un fichier</option></select></label>
 <label>Support<select name="sup"></select></label>
@@ -66,6 +70,9 @@ label input:not([type=checkbox]),label select{display:block;width:100%;margin-to
 <label><input type="checkbox" name="dater"> Ajouter la date du jour au nom de la sauvegarde</label>
 <label>Exclusions, séparées par des virgules<input name="excl" placeholder="*.tmp, cache/"></label>
 <label><input type="checkbox" name="miroir"> Miroir : supprimer de la destination ce qui n’existe plus dans la source (dossier seulement)</label>
+<label>Alerter si aucun fichier de moins de (jours), 0 = non<input type="number" name="frais" min="0" value="0"></label>
+<label>Ne garder que les N fichiers .tar les plus récents, 0 = tous<input type="number" name="garder" min="0" value="0"></label>
+<small>N doit être au moins égal au nombre de fichiers présents dans la source.</small>
 <label>Rappel tous les (jours)<input type="number" name="jours" min="1" value="7" required></label>
 <label>Dernière sauvegarde<input type="date" name="last"></label>
 <div class="row"><button class="main" value="ok">Enregistrer</button><button value="no" formnovalidate>Annuler</button></div>
@@ -112,13 +119,13 @@ function cmd(b,test){
   if(test)o.push('--dry-run');
   if(b.miroir&&b.type==='dir')o.push('--delete');
   (b.excl||'').split(',').map(x=>x.trim()).filter(Boolean).forEach(x=>o.push('--exclude='+q(x)));
-  if(b.host)o.push('-e ssh');
+  if(b.host||b.msrc)o.push('-e ssh');
   let dest=b.host?q(b.host+':'+dst):qp(dst);
   if(b.dater){ // date évaluée au moment où la commande est lancée
     const [a,z]=nomDate(b),h=b.host?b.host+':':'';
     dest=(b.host?q(h+dst+a):qp(dst+a))+'"$(date +%F)"'+(b.type==='dir'?'/':z?q(z):'');
   }
-  return o.join(' ')+' '+qp(src)+' '+dest;
+  return o.join(' ')+' '+(b.msrc?q(b.msrc+':'+src):qp(src))+' '+dest;
 }
 function reste(b){
   if(!b.last)return null;
@@ -134,14 +141,15 @@ function draw(){
     else if(r<0){cl='bad';txt=`En retard de ${-r} j`}
     else if(r<=1){cl='warn';txt=r?'À faire demain':'À faire aujourd’hui'}
     else txt=`Prochaine dans ${r} j`;
-    if(r===null||r<=0)late.push(b.nom);
+    if(b.echec)cl='bad';
+    if(r===null||r<=0||b.echec)late.push(b.nom);
     const path=(lab,v,k)=>`<div class="path"><div><small>${lab}</small><br><code>${esc(v)}</code></div><button onclick="copy('${b.id}','${k}')" aria-label="Copier : ${lab}">📋 Copier</button></div>`;
     return `<article class="${cl}"><div class="head"><span class="ico">${esc(s.i)}</span><div><h2>${esc(b.nom)}</h2><small>${esc(s.n)}, tous les ${esc(b.jours)} j</small></div></div>
     <p><strong>${txt}</strong> <span class="mute">${b.last?'(dernière : '+esc(b.last.split('-').reverse().join('/'))+')':''}</span></p>
-    ${path('Source',b.src,'src')}${path('Sauvegarde',(b.host?b.host+':':'')+cible(b),'dst')}
-    <p style="margin:12px 0 0">Commande Linux</p><pre><code>${esc(cmd(b))}</code></pre>
+    ${path('Source',(b.msrc?b.msrc+':':'')+b.src,'src')}${path('Sauvegarde',(b.host?b.host+':':'')+cible(b),'dst')}
+    ${b.msg?'<p>Dernier passage du script : '+esc(b.msg)+'</p>':''}<p style="margin:12px 0 0">Commande Linux</p><pre><code>${esc(cmd(b))}</code></pre>
     ${b.miroir&&b.type==='dir'?'<small>⚠️ Mode miroir : des fichiers peuvent être supprimés. Faites d’abord le test.</small>':''}
-    <div class="row"><button class="main" onclick="copy('${b.id}','cmd')">Copier la commande</button><button onclick="copy('${b.id}','test')">Copier le test</button><button onclick="fait('${b.id}')">Marquer comme faite</button><button onclick="ics('${b.id}')">📅 Rappel agenda</button><button onclick="edit('${b.id}')">Modifier</button><button onclick="suppr('${b.id}')">Supprimer</button></div></article>`;
+    <div class="row"><button class="main" onclick="copy('${b.id}','cmd')">Copier la commande</button><button onclick="copy('${b.id}','test')">Copier le test</button><button onclick="copy('${b.id}','cron')">Copier la ligne crontab</button><button onclick="fait('${b.id}')">Marquer comme faite</button><button onclick="ics('${b.id}')">📅 Rappel agenda</button><button onclick="edit('${b.id}')">Modifier</button><button onclick="suppr('${b.id}')">Supprimer</button></div></article>`;
   }).join('')||'<p>Aucune sauvegarde. Cliquez sur « Ajouter une sauvegarde » pour créer la première.</p>';
   $('alert').textContent=late.length?`🔔 Rappel : ${late.length} sauvegarde(s) à faire : ${late.join(', ')}`:'';
   document.title=(late.length?`(${late.length}) `:'')+'Mes sauvegardes';
@@ -149,11 +157,14 @@ function draw(){
 const get=id=>S.list.find(b=>b.id===id);
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2200)}
 function copy(id,k){
-  const b=get(id),v=k==='cmd'?cmd(b):k==='test'?cmd(b,true):k==='dst'?(b.host?b.host+':':'')+cible(b):b.src;
+  const b=get(id),v=k==='cron'?$('freq').value+' '+cmd(b).replace(' --progress','').replace(/%/g,'\\%'):k==='cmd'?cmd(b):k==='test'?cmd(b,true):k==='dst'?(b.host?b.host+':':'')+cible(b):(b.msrc?b.msrc+':':'')+b.src;
+  clip(v);
+}
+function clip(v){
   const old=()=>{const a=document.createElement('textarea');a.value=v;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();toast(ok?'Copié':'Copie impossible : sélectionnez le texte')};
   navigator.clipboard?navigator.clipboard.writeText(v).then(()=>toast('Copié'),old):old();
 }
-function fait(id){get(id).last=today();save();draw();toast('Sauvegarde marquée comme faite')}
+function fait(id){const b=get(id);b.last=today();delete b.echec;delete b.msg;save();draw();toast('Sauvegarde marquée comme faite')}
 let ask;
 function suppr(id){
   if(ask!==id){ask=id;toast('Recliquez sur Supprimer pour confirmer');setTimeout(()=>ask=null,3000);return}
@@ -166,10 +177,12 @@ function edit(id){
   if(id){const b=get(id);for(const k in b){const e=f.elements[k];if(!e)continue;e.type==='checkbox'?e.checked=b[k]:e.value=b[k]}}
   $('dlg').returnValue='';$('dlg').showModal();
 }
+// rsync ne sait pas copier d'une machine distante vers une autre
+$('form').oninput=()=>{const f=$('form');f.host.setCustomValidity(f.host.value.trim()&&f.msrc.value.trim()?'Source et destination ne peuvent pas être toutes deux distantes':'')};
 $('dlg').onclose=()=>{
   if($('dlg').returnValue!=='ok')return;
   const f=$('form'),b=Object.fromEntries(new FormData(f));
-  for(const k of ['nom','src','dst','host'])b[k]=b[k].trim();
+  for(const k of ['nom','src','dst','host','msrc'])b[k]=b[k].trim();
   b.miroir=f.miroir.checked;b.dater=f.dater.checked;b.id=cur||uid();
   cur?S.list[S.list.findIndex(x=>x.id===cur)]=b:S.list.push(b);
   save();draw();
@@ -192,13 +205,42 @@ function ics(id){
   const t=('Sauvegarde : '+b.nom).replace(/[\\;,]/g,'\\$&');
   download('rappel.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mes sauvegardes//FR','BEGIN:VEVENT','UID:'+b.id+'@sauvegardes','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART:'+day+'T180000','DURATION:PT15M','RRULE:FREQ=DAILY;INTERVAL='+parseInt(b.jours),'SUMMARY:'+t,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+t,'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar');
 }
+function fonction(b){
+  const L=['s_'+b.id+'() {','  echo '+q('== '+b.nom)];
+  const stop=(test,msg)=>L.push(`  ${test} || { note ${b.id} false "${msg}"; return; }`);
+  const local=!b.host, m=local&&b.dst.match(/^(\/media\/[^/]+\/[^/]+|\/run\/media\/[^/]+\/[^/]+|\/mnt\/[^/]+)/);
+  if(m)stop('mountpoint -q '+q(m[1]),'Disque de destination non monté');
+  const distant=b.msrc||b.host;
+  if(distant)stop('ssh -o BatchMode=yes -o ConnectTimeout=10 '+q(distant)+' true','Machine distante injoignable ou clé SSH absente');
+  if(local)stop('mkdir -p '+qp(b.dst),'Dossier de destination inaccessible');
+  stop(cmd(b).replace(' --progress',''),'Erreur rsync, voir le journal');
+  const g=parseInt(b.garder)||0, f=parseInt(b.frais)||0;
+  if(local&&g>0)L.push(`  ls -1t ${qp(b.dst.replace(/\/+$/,''))}/*.tar 2>/dev/null | tail -n +${g+1} | xargs -d '\\n' -r rm --`);
+  if(local&&f>0)stop(`find ${qp(b.dst)} -type f -mtime -${f} -print -quit | grep -q .`,`Copie faite mais aucun fichier de moins de ${f} j`);
+  L.push(`  note ${b.id} true "OK"`,'}','s_'+b.id);
+  return L.join('\n');
+}
+function genScript(){
+  return ['#!/usr/bin/env bash','exec 9>"$HOME/.sauvegardes.lock"; flock -n 9 || exit 0','exec > >(tee -a "$HOME/sauvegardes.log") 2>&1','echo "--- $(date)"','ETAT=()',
+  'note() { ETAT+=("{\\"id\\":\\"$1\\",\\"ok\\":$2,\\"date\\":\\"$(date +%F)\\",\\"msg\\":\\"$3\\"}"); echo "$3"; }',
+  ...S.list.map(fonction),
+  '(IFS=,; printf \'{"etat":[%s]}\\n\' "${ETAT[*]}") > "$HOME/etat_sauvegardes.json"',''].join('\n');
+}
+function script(){download('tout_sauvegarder.sh',genScript(),'text/x-shellscript')}
+function cronScript(){clip($('freq').value+' bash "$HOME/tout_sauvegarder.sh" >/dev/null 2>&1')}
 function exporter(){download('sauvegardes_'+today()+'.json',JSON.stringify(S,null,2),'application/json')}
 $('imp').onchange=async e=>{
   try{
     const d=JSON.parse(await e.target.files[0].text());
+    if(Array.isArray(d.etat)){ // fichier d'état écrit par le script
+      let n=0;
+      d.etat.forEach(x=>{const b=get(x.id);if(!b)return;n++;b.echec=!x.ok;b.msg=x.date.split('-').reverse().join('/')+' : '+x.msg;if(x.ok&&(!b.last||x.date>b.last))b.last=x.date});
+      save();draw();toast(n+' état(s) mis à jour');e.target.value='';return;
+    }
     if(!Array.isArray(d.list)||!Array.isArray(d.sup))throw 0;
     d.list.concat(d.sup).forEach(x=>x.id=String(x.id));
     if(d.list.concat(d.sup).some(x=>!/^\w+$/.test(x.id)))throw 0;
+    if(!confirm('Remplacer toute la liste actuelle par ce fichier ?')){e.target.value='';return}
     S=d;save();draw();toast('Données importées');
   }catch(x){toast('Fichier non reconnu')}
   e.target.value='';
