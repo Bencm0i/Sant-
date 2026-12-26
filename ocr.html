@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OCR : texte depuis une image</title>
+<style>
+:root{--fond:#e9eef2;--carte:#fff;--encre:#14222e;--trait:#8a9bab;--accent:#0b5fa5}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--fond:#111b24;--carte:#1a2733;--encre:#e6eef5;--trait:#5d7183;--accent:#4aa3e8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--fond);color:var(--encre);font:16px/1.5 system-ui,sans-serif;padding:20px}
+main{max-width:1000px;margin:auto}
+h1{font-size:1.5rem;margin:0 0 12px}
+.grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+#zone{border:2px dashed var(--trait);background:var(--carte);min-height:320px;display:flex;align-items:center;justify-content:center;text-align:center;padding:12px;cursor:pointer}
+#zone.survol{border-color:var(--accent)}
+#zone img{max-width:100%;max-height:60vh}
+textarea{width:100%;min-height:320px;background:var(--carte);color:var(--encre);border:1px solid var(--trait);padding:12px;font:inherit;resize:vertical}
+.barre{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;align-items:center}
+button,select{font:inherit;padding:8px 14px;border:1px solid var(--accent);background:var(--carte);color:var(--encre);border-radius:4px;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+progress{width:100%;accent-color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>Extraire le texte d’une image</h1>
+<div class="barre">
+  <label for="langue">Langue</label>
+  <select id="langue">
+    <option value="fra">Français</option>
+    <option value="eng">Anglais</option>
+    <option value="fra+eng">Français + anglais</option>
+  </select>
+  <button id="relire" disabled>Relire l’image</button>
+  <button id="copier">Copier le texte</button>
+  <button id="enregistrer">Enregistrer en .txt</button>
+</div>
+<progress id="avance" max="1" value="0"></progress>
+<p id="etat" role="status">Choisissez, déposez ou collez (Ctrl+V) une image.</p>
+<div class="grille">
+  <div id="zone" tabindex="0" role="button">Cliquez pour choisir une image</div>
+  <textarea id="texte" aria-label="Texte reconnu" placeholder="Le texte reconnu apparaîtra ici"></textarea>
+</div>
+<input type="file" id="fichier" accept="image/*" hidden>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+let image = null, occupe = false;
+
+function charger(f) {
+  if (occupe || !f || !f.type.startsWith('image/')) return;
+  image = f;
+  const img = new Image();
+  img.src = URL.createObjectURL(f);
+  img.alt = 'Image à lire';
+  $('zone').replaceChildren(img);
+  lire();
+}
+
+async function lire() {
+  if (!image || occupe) return;
+  occupe = true;
+  $('relire').disabled = true;
+  $('texte').value = '';
+  $('etat').textContent = 'Préparation…';
+  let worker;
+  try {
+    worker = await Tesseract.createWorker($('langue').value, 1, {
+      logger: m => {
+        $('avance').value = m.progress || 0;
+        $('etat').textContent = m.status === 'recognizing text' ? 'Lecture du texte…' : 'Chargement du moteur…';
+      }
+    });
+    const { data } = await worker.recognize(image);
+    $('texte').value = data.text;
+    $('etat').textContent = data.text.trim()
+      ? 'Terminé, confiance ' + Math.round(data.confidence) + ' %.'
+      : 'Aucun texte trouvé. Essayez une image plus nette et bien droite.';
+  } catch (e) {
+    $('etat').textContent = 'La lecture a échoué. Vérifiez la connexion internet et le format de l’image.';
+    console.error(e);
+  } finally {
+    if (worker) await worker.terminate();
+    occupe = false;
+    $('relire').disabled = false;
+  }
+}
+
+$('zone').onclick = () => $('fichier').click();
+$('zone').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('fichier').click(); } };
+$('fichier').onchange = e => { charger(e.target.files[0]); e.target.value = ''; };
+$('relire').onclick = lire;
+['dragover', 'drop'].forEach(t => document.addEventListener(t, e => e.preventDefault()));
+$('zone').ondragover = () => $('zone').classList.add('survol');
+$('zone').ondragleave = () => $('zone').classList.remove('survol');
+document.addEventListener('drop', e => { $('zone').classList.remove('survol'); charger(e.dataTransfer.files[0]); });
+document.addEventListener('paste', e => charger([...e.clipboardData.files][0]));
+$('copier').onclick = async () => {
+  try { await navigator.clipboard.writeText($('texte').value); }
+  catch { $('texte').select(); document.execCommand('copy'); }
+  $('etat').textContent = 'Texte copié.';
+};
+$('enregistrer').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('texte').value], { type: 'text/plain;charset=utf-8' }));
+  a.download = 'texte-ocr.txt';
+  a.click();
+};
+</script>
+</body>
+</html>
