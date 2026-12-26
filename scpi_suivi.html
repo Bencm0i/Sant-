@@ -110,6 +110,12 @@ th.sortable:hover{color:var(--text);}
 .statut-pill.attendu{background:rgba(232,179,57,.15); color:var(--amber); border:1px solid rgba(232,179,57,.4);}
 .statut-pill.retard{background:rgba(239,91,91,.15); color:var(--red); border:1px solid rgba(239,91,91,.4);}
 .statut-pill.na{background:var(--panel2); color:var(--muted); border:1px solid var(--border);}
+#etatSave{position:fixed; right:12px; bottom:12px; font-size:12px; background:var(--panel2); border-radius:6px; padding:4px 10px; z-index:5;}
+#etatSave:empty{display:none;}
+#bodyRevenus tr.nouveau td{background:rgba(232,179,57,.18); border-block:2px solid var(--amber); padding-block:10px;}
+#bodyRevenus tr.nouveau input, #bodyRevenus tr.nouveau select{border-color:var(--amber); background:#11141b;}
+#bodyRevenus tr.valide td{animation:valide 2.5s ease-out;}
+@keyframes valide{from{background:rgba(62,207,142,.4);}}
 </style>
 </head>
 <body>
@@ -315,6 +321,7 @@ th.sortable:hover{color:var(--text);}
 
 </div>
 
+<div id="etatSave" role="status"></div>
 <script>
 const LS_PORT  = 'scpi_portefeuille_v1';
 const LS_REV   = 'scpi_revenus_v1';
@@ -357,9 +364,20 @@ function load(key, def){
   catch(e){ return def; }
 }
 function save(){
-  localStorage.setItem(LS_PORT, JSON.stringify(portefeuille));
-  localStorage.setItem(LS_REV, JSON.stringify(revenus));
-  pushBackup(false);
+  try{
+    localStorage.setItem(LS_PORT, JSON.stringify(portefeuille));
+    localStorage.setItem(LS_REV, JSON.stringify(revenus));
+  }catch(e){
+    etatSauvegarde('⚠️ Enregistrement impossible : exportez en JSON maintenant', true);
+    return;
+  }
+  etatSauvegarde('✓ Enregistré à '+new Date().toLocaleTimeString('fr-FR'));
+  try{ pushBackup(false); }catch(e){ etatSauvegarde('⚠️ Données enregistrées, mais pas la sauvegarde datée', true); }
+}
+function etatSauvegarde(msg, erreur){
+  const el = document.getElementById('etatSave');
+  el.textContent = msg;
+  el.style.color = erreur ? 'var(--red)' : 'var(--green)';
 }
 function uid(){ return 'id'+Math.random().toString(36).slice(2,10); }
 function fmt(n){ return (n||0).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
@@ -418,9 +436,9 @@ function renderPortefeuille(){
 
     tr.querySelectorAll('[data-f]').forEach(el=>{
       const field = el.dataset.f;
-      const evt = el.tagName==='INPUT' ? 'input' : 'blur';
+      const evt = 'input'; // enregistre pendant la frappe
       el.addEventListener(evt, ()=>{
-        let val = el.tagName==='INPUT' ? el.value : el.textContent.trim();
+        let val = el.tagName==='TD' || el.isContentEditable ? el.textContent.trim() : el.value;
         if(['nbParts','prixAchat','montantInvesti','prixRevente','fraisGestion','tdvm'].includes(field)){
           val = parseFloat(val.replace(',','.')) || 0;
         }
@@ -482,8 +500,10 @@ function delLigne(id){
 // ================= REVENUS =================
 let revSort = {field:'date', dir:-1}; // tri par defaut: date la plus recente en premier
 let revenuFiltreId = ''; // '' = toutes les SCPI
+let nouveauId = null; // versement en cours de saisie, affiche en tete
 
 function sortRevenus(field){
+  nouveauId = null;
   if(revSort.field === field){ revSort.dir *= -1; }
   else { revSort.field = field; revSort.dir = 1; }
   renderRevenus();
@@ -502,6 +522,7 @@ function renderFiltreRevenu(){
 function onFiltreRevenuChange(){
   const sel = document.getElementById('filtreRevenuSCPI');
   revenuFiltreId = sel ? sel.value : '';
+  nouveauId = null;
   renderRevenus();
 }
 
@@ -549,6 +570,8 @@ function renderRevenus(){
   updateSortArrows();
   renderFiltreRevenu();
   const listeFiltree = getRevenusTries();
+  const i = listeFiltree.findIndex(r=>r.id===nouveauId);
+  if(i>0) listeFiltree.unshift(listeFiltree.splice(i,1)[0]);
   if(listeFiltree.length === 0){
     tbody.innerHTML = `<tr><td colspan="6" class="note">${revenuFiltreId ? 'Aucun versement pour cette SCPI.' : 'Aucun versement enregistré.'}</td></tr>`;
     renderPrediction();
@@ -571,6 +594,11 @@ function renderRevenus(){
       <td class="row-actions"><button class="btn danger" onclick="delRevenu('${rev.id}')">✕</button></td>
     `;
     tbody.appendChild(tr);
+    if(rev.id===nouveauId){
+      tr.className = 'nouveau';
+      tr.lastElementChild.insertAdjacentHTML('afterbegin','<button class="btn" onclick="validerRevenu()">✓ Valider</button> ');
+      tr.addEventListener('keydown', e=>{ if(e.key==='Enter' && e.target.tagName!=='BUTTON'){ e.preventDefault(); validerRevenu(); } });
+    }
     tr.querySelectorAll('[data-f]').forEach(el=>{
       const field = el.dataset.f;
       el.addEventListener('input', ()=>{
@@ -579,6 +607,8 @@ function renderRevenus(){
         rev[field] = val;
         save();
         renderKPI();
+        renderPrediction();
+        renderEtatMois();
       });
     });
   });
@@ -589,8 +619,25 @@ function renderRevenusSCPIOptions(){ renderRevenus(); }
 
 function addRevenu(){
   if(portefeuille.length===0){ alert('Ajoutez d\'abord une SCPI au portefeuille.'); return; }
-  revenus.push({id:uid(), scpiId:portefeuille[0].id, date:'', periodicite:'Trimestrielle', brut:0, net:null});
+  const d = new Date();
+  const jour = new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const scpiId = revenuFiltreId || portefeuille[0].id;
+  const precedent = revenus.filter(r=>r.scpiId===scpiId).pop();
+  nouveauId = uid();
+  revenus.push({id:nouveauId, scpiId, date:jour, periodicite:precedent ? precedent.periodicite : 'Trimestrielle', brut:0, net:null});
   save(); renderRevenus(); renderKPI();
+  const tr = document.querySelector('#bodyRevenus tr.nouveau');
+  tr.scrollIntoView({block:'center'});
+  const montant = tr.querySelector('[data-f="brut"]');
+  montant.focus(); montant.select();
+}
+function validerRevenu(){
+  const id = nouveauId;
+  nouveauId = null;
+  save(); renderRevenus();
+  const rang = getRevenusTries().findIndex(r=>r.id===id);
+  const tr = document.getElementById('bodyRevenus').children[rang];
+  if(tr){ tr.className = 'valide'; tr.scrollIntoView({block:'nearest'}); }
 }
 function delRevenu(id){
   revenus = revenus.filter(r=>r.id!==id);
@@ -987,11 +1034,16 @@ function loadBackups(){ return load(LS_BACKUPS, []); }
 function pushBackup(force){
   const backups = loadBackups();
   const today = new Date().toISOString().slice(0,10);
-  const dejaAujourdhui = backups.length && backups[backups.length-1].ts.slice(0,10) === today;
-  if(dejaAujourdhui && !force) return; // 1 sauvegarde auto / jour max, sauf forçage manuel
   if(portefeuille.length===0 && revenus.length===0) return; // rien a sauvegarder
+  const dernier = backups[backups.length-1];
+  // la sauvegarde auto du jour suit les dernieres saisies
+  if(!force && dernier && dernier.auto && dernier.ts.slice(0,10)===today){
+    // apres une suppression, on garde la version la plus complete
+    if(revenus.length < dernier.revenus.length || portefeuille.length < dernier.portefeuille.length) return;
+    backups.pop();
+  }
   backups.push({
-    ts: new Date().toISOString(),
+    ts: new Date().toISOString(), auto: !force,
     portefeuille: JSON.parse(JSON.stringify(portefeuille)),
     revenus: JSON.parse(JSON.stringify(revenus))
   });
@@ -1181,6 +1233,14 @@ function importJSON(evt){
   };
   reader.readAsText(file);
 }
+
+// autre onglet ouvert sur la meme page : on recharge au lieu d'ecraser ses saisies
+window.addEventListener('storage', e=>{
+  if(e.key!==LS_PORT && e.key!==LS_REV) return;
+  portefeuille = load(LS_PORT, []);
+  revenus = load(LS_REV, []);
+  renderPortefeuille(); renderRevenus(); renderKPI();
+});
 
 // ================= INIT =================
 renderPortefeuille();
