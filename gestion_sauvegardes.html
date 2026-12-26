@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mes sauvegardes</title>
+<link rel="icon" id="fav">
+<link rel="apple-touch-icon" id="touch">
+<style>
+:root{color-scheme:light;--bg:#e9eef0;--card:#fff;--ink:#17262b;--mute:#566a71;--line:#c5d1d5;--acc:#0b6e69;--ok:#2e7d32;--warn:#a85d00;--bad:#b3261e;--term:#10252b;--tt:#d8f3ea}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1a1e;--card:#18272d;--ink:#e4eef0;--mute:#98adb4;--line:#31464e;--acc:#3fb8ae;--ok:#69c46d;--warn:#f0a63a;--bad:#ff7b72;--term:#071215}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header svg{width:44px;height:44px}
+h1{font-size:1.5rem;margin:0 auto 0 4px}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+button{cursor:pointer}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:600}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#alert{margin:12px 0;padding:10px 12px;border-left:5px solid var(--bad);background:var(--card)}
+#alert:empty{display:none}
+#cards{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));margin-top:14px}
+article{background:var(--card);border:1px solid var(--line);border-top:5px solid var(--ok);border-radius:8px;padding:14px;min-width:0}
+article.warn{border-top-color:var(--warn)}article.bad{border-top-color:var(--bad)}
+.head{display:flex;gap:10px;align-items:center}
+.ico{font-size:2rem}
+h2{font-size:1.1rem;margin:0}
+small,.mute{color:var(--mute)}
+.path{display:flex;gap:8px;align-items:center;margin-top:10px}
+.path div{flex:1;min-width:0}
+code{font-family:ui-monospace,monospace;font-size:.86rem;overflow-wrap:anywhere}
+pre{background:var(--term);color:var(--tt);padding:10px;border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.83rem;margin:6px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+dialog{width:min(560px,94vw);background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px}
+dialog::backdrop{background:#0009}
+label{display:block;margin-top:10px}
+label input:not([type=checkbox]),label select{display:block;width:100%;margin-top:3px}
+.sup{display:flex;gap:6px;margin-top:6px}.sup input:first-child{width:64px;text-align:center}.sup input:nth-child(2){flex:1;min-width:0}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;display:none;z-index:9}
+</style>
+</head>
+<body>
+<main>
+<header>
+<span id="logo"></span><h1>Mes sauvegardes</h1>
+<button class="main" onclick="edit()">Ajouter une sauvegarde</button>
+<button onclick="openSup()">Supports</button>
+<button onclick="exporter()">Exporter</button>
+<button onclick="imp.click()">Importer</button>
+<input type="file" id="imp" accept=".json" hidden>
+</header>
+<div id="alert" role="status"></div>
+<div id="cards"></div>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="form">
+<h2>Sauvegarde</h2>
+<label>Nom<input name="nom" required placeholder="Plans SolidWorks"></label>
+<label>Chemin complet de la source<input name="src" required placeholder="/home/moi/Documents/plans"></label>
+<label>La source est<select name="type"><option value="dir">un dossier (copie de son contenu)</option><option value="file">un fichier</option></select></label>
+<label>Support<select name="sup"></select></label>
+<label>Chemin complet du dossier de sauvegarde<input name="dst" required placeholder="/media/moi/MonDisque/sauvegardes/plans"></label>
+<label>Serveur distant (facultatif)<input name="host" placeholder="utilisateur@192.168.1.10"></label>
+<label><input type="checkbox" name="dater"> Ajouter la date du jour au nom de la sauvegarde</label>
+<label>Exclusions, séparées par des virgules<input name="excl" placeholder="*.tmp, cache/"></label>
+<label><input type="checkbox" name="miroir"> Miroir : supprimer de la destination ce qui n’existe plus dans la source (dossier seulement)</label>
+<label>Rappel tous les (jours)<input type="number" name="jours" min="1" value="7" required></label>
+<label>Dernière sauvegarde<input type="date" name="last"></label>
+<div class="row"><button class="main" value="ok">Enregistrer</button><button value="no" formnovalidate>Annuler</button></div>
+</form></dialog>
+
+<dialog id="dsup">
+<h2>Liste des supports</h2>
+<p class="mute">Icône (emoji) et nom, modifiables.</p>
+<div id="sups"></div>
+<div class="row"><button onclick="S.sup.push({id:uid(),i:'📦',n:'Nouveau support'});save();drawSup()">Ajouter un support</button><button class="main" onclick="dsup.close();draw()">Terminé</button></div>
+</dialog>
+<div id="toast" role="status"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#0b6e69"/><g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M17 26a16 16 0 1 1-1 11"/><path d="M15 15v12h12"/><path d="M32 23v10l8 5"/></g></svg>`;
+$('logo').innerHTML=svg;
+$('fav').href='data:image/svg+xml,'+encodeURIComponent(svg);
+const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=180;c.getContext('2d').drawImage(im,0,0,180,180);$('touch').href=c.toDataURL()};
+im.src=$('fav').href.replace('viewBox','width%3D%22180%22%20height%3D%22180%22%20viewBox');
+
+const KEY='sauvegardes_v1';
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+let S={sup:[['hdd','💽','Disque externe'],['usb','🔌','Clé USB'],['srv','🖥️','Serveur'],['nas','🗄️','NAS'],['sd','💾','Carte SD'],['cloud','☁️','Cloud monté']].map(([id,i,n])=>({id,i,n})),list:[]};
+try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.list)S=d}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Enregistrement impossible : exportez vos données')}}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+
+// Protège espaces, apostrophes et caractères spéciaux pour le shell
+const q=s=>"'"+s.replace(/'/g,"'\\''")+"'";
+const qp=s=>s.startsWith('~/')?'"$HOME"/'+q(s.slice(2)):q(s);
+// Découpe le nom pour insérer la date avant l'extension
+function nomDate(b){
+  const n=b.src.replace(/\/+$/,'').split('/').pop()||'sauvegarde';
+  const i=b.type==='file'?n.lastIndexOf('.'):-1;
+  return i>0?[n.slice(0,i)+'_',n.slice(i)]:[n+'_',''];
+}
+const cible=b=>{if(!b.dater)return b.dst;const [a,z]=nomDate(b);return b.dst.replace(/\/+$/,'')+'/'+a+today()+z};
+function cmd(b,test){
+  let src=b.src.replace(/\/+$/,'')||'/', dst=b.dst.replace(/\/+$/,'')+'/';
+  if(b.type==='dir'&&src!=='/')src+='/';
+  const o=['rsync -avh --progress'];
+  if(test)o.push('--dry-run');
+  if(b.miroir&&b.type==='dir')o.push('--delete');
+  (b.excl||'').split(',').map(x=>x.trim()).filter(Boolean).forEach(x=>o.push('--exclude='+q(x)));
+  if(b.host)o.push('-e ssh');
+  let dest=b.host?q(b.host+':'+dst):qp(dst);
+  if(b.dater){ // date évaluée au moment où la commande est lancée
+    const [a,z]=nomDate(b),h=b.host?b.host+':':'';
+    dest=(b.host?q(h+dst+a):qp(dst+a))+'"$(date +%F)"'+(b.type==='dir'?'/':z?q(z):'');
+  }
+  return o.join(' ')+' '+qp(src)+' '+dest;
+}
+function reste(b){
+  if(!b.last)return null;
+  return Number(b.jours)-Math.round((Date.parse(today())-Date.parse(b.last))/864e5);
+}
+function draw(){
+  const late=[];
+  const list=[...S.list].sort((a,b)=>(reste(a)??-1e9)-(reste(b)??-1e9));
+  $('cards').innerHTML=list.map(b=>{
+    const s=S.sup.find(x=>x.id===b.sup)||{i:'❓',n:'Support supprimé'},r=reste(b);
+    let cl='',txt;
+    if(r===null){cl='bad';txt='Jamais sauvegardé'}
+    else if(r<0){cl='bad';txt=`En retard de ${-r} j`}
+    else if(r<=1){cl='warn';txt=r?'À faire demain':'À faire aujourd’hui'}
+    else txt=`Prochaine dans ${r} j`;
+    if(r===null||r<=0)late.push(b.nom);
+    const path=(lab,v,k)=>`<div class="path"><div><small>${lab}</small><br><code>${esc(v)}</code></div><button onclick="copy('${b.id}','${k}')" aria-label="Copier : ${lab}">📋 Copier</button></div>`;
+    return `<article class="${cl}"><div class="head"><span class="ico">${esc(s.i)}</span><div><h2>${esc(b.nom)}</h2><small>${esc(s.n)}, tous les ${esc(b.jours)} j</small></div></div>
+    <p><strong>${txt}</strong> <span class="mute">${b.last?'(dernière : '+esc(b.last.split('-').reverse().join('/'))+')':''}</span></p>
+    ${path('Source',b.src,'src')}${path('Sauvegarde',(b.host?b.host+':':'')+cible(b),'dst')}
+    <p style="margin:12px 0 0">Commande Linux</p><pre><code>${esc(cmd(b))}</code></pre>
+    ${b.miroir&&b.type==='dir'?'<small>⚠️ Mode miroir : des fichiers peuvent être supprimés. Faites d’abord le test.</small>':''}
+    <div class="row"><button class="main" onclick="copy('${b.id}','cmd')">Copier la commande</button><button onclick="copy('${b.id}','test')">Copier le test</button><button onclick="fait('${b.id}')">Marquer comme faite</button><button onclick="ics('${b.id}')">📅 Rappel agenda</button><button onclick="edit('${b.id}')">Modifier</button><button onclick="suppr('${b.id}')">Supprimer</button></div></article>`;
+  }).join('')||'<p>Aucune sauvegarde. Cliquez sur « Ajouter une sauvegarde » pour créer la première.</p>';
+  $('alert').textContent=late.length?`🔔 Rappel : ${late.length} sauvegarde(s) à faire : ${late.join(', ')}`:'';
+  document.title=(late.length?`(${late.length}) `:'')+'Mes sauvegardes';
+}
+const get=id=>S.list.find(b=>b.id===id);
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2200)}
+function copy(id,k){
+  const b=get(id),v=k==='cmd'?cmd(b):k==='test'?cmd(b,true):k==='dst'?(b.host?b.host+':':'')+cible(b):b.src;
+  const old=()=>{const a=document.createElement('textarea');a.value=v;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();toast(ok?'Copié':'Copie impossible : sélectionnez le texte')};
+  navigator.clipboard?navigator.clipboard.writeText(v).then(()=>toast('Copié'),old):old();
+}
+function fait(id){get(id).last=today();save();draw();toast('Sauvegarde marquée comme faite')}
+let ask;
+function suppr(id){
+  if(ask!==id){ask=id;toast('Recliquez sur Supprimer pour confirmer');setTimeout(()=>ask=null,3000);return}
+  S.list=S.list.filter(b=>b.id!==id);save();draw();
+}
+let cur;
+function edit(id){
+  cur=id;const f=$('form');f.reset();
+  f.sup.innerHTML=S.sup.map(s=>`<option value="${s.id}">${esc(s.i+' '+s.n)}</option>`).join('');
+  if(id){const b=get(id);for(const k in b){const e=f.elements[k];if(!e)continue;e.type==='checkbox'?e.checked=b[k]:e.value=b[k]}}
+  $('dlg').returnValue='';$('dlg').showModal();
+}
+$('dlg').onclose=()=>{
+  if($('dlg').returnValue!=='ok')return;
+  const f=$('form'),b=Object.fromEntries(new FormData(f));
+  for(const k of ['nom','src','dst','host'])b[k]=b[k].trim();
+  b.miroir=f.miroir.checked;b.dater=f.dater.checked;b.id=cur||uid();
+  cur?S.list[S.list.findIndex(x=>x.id===cur)]=b:S.list.push(b);
+  save();draw();
+};
+function openSup(){drawSup();$('dsup').showModal()}
+function drawSup(){
+  $('sups').innerHTML=S.sup.map((s,n)=>`<div class="sup"><input aria-label="Icône" value="${esc(s.i)}" onchange="S.sup[${n}].i=this.value;save()"><input aria-label="Nom" value="${esc(s.n)}" onchange="S.sup[${n}].n=this.value;save()"><button onclick="delSup(${n})" aria-label="Supprimer ce support">✕</button></div>`).join('');
+}
+$('dsup').onclose=draw;
+function delSup(n){
+  if(S.list.some(b=>b.sup===S.sup[n].id))return toast('Support utilisé par une sauvegarde');
+  S.sup.splice(n,1);save();drawSup();
+}
+function download(nom,txt,type){
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type}));a.download=nom;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function ics(id){
+  const b=get(id),r=reste(b),d=new Date();d.setDate(d.getDate()+Math.max(r??0,0));
+  const p=n=>String(n).padStart(2,'0'),day=''+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate());
+  const t=('Sauvegarde : '+b.nom).replace(/[\\;,]/g,'\\$&');
+  download('rappel.ics',['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Mes sauvegardes//FR','BEGIN:VEVENT','UID:'+b.id+'@sauvegardes','DTSTAMP:'+new Date().toISOString().replace(/[-:]|\.\d+/g,''),'DTSTART:'+day+'T180000','DURATION:PT15M','RRULE:FREQ=DAILY;INTERVAL='+parseInt(b.jours),'SUMMARY:'+t,'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+t,'TRIGGER:PT0M','END:VALARM','END:VEVENT','END:VCALENDAR'].join('\r\n'),'text/calendar');
+}
+function exporter(){download('sauvegardes_'+today()+'.json',JSON.stringify(S,null,2),'application/json')}
+$('imp').onchange=async e=>{
+  try{
+    const d=JSON.parse(await e.target.files[0].text());
+    if(!Array.isArray(d.list)||!Array.isArray(d.sup))throw 0;
+    d.list.concat(d.sup).forEach(x=>x.id=String(x.id));
+    if(d.list.concat(d.sup).some(x=>!/^\w+$/.test(x.id)))throw 0;
+    S=d;save();draw();toast('Données importées');
+  }catch(x){toast('Fichier non reconnu')}
+  e.target.value='';
+};
+draw();
+setInterval(draw,36e5);
+</script>
+</body>
+</html>
