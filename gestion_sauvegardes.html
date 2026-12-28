@@ -38,6 +38,9 @@ dialog::backdrop{background:#0009}
 label{display:block;margin-top:10px}
 label input:not([type=checkbox]),label select{display:block;width:100%;margin-top:3px}
 .sup{display:flex;gap:6px;margin-top:6px}.sup input:first-child{width:64px;text-align:center}.sup input:nth-child(2){flex:1;min-width:0}
+.head h2{color:inherit}article{border-left:10px solid hsl(var(--h) 70% 50%)}
+.head{background:hsl(var(--h) 70% 50% / .16);border-radius:6px;padding:8px}
+.puce{display:inline-block;width:.8em;height:.8em;border-radius:50%;background:hsl(var(--h) 70% 50%);margin-right:5px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;display:none;z-index:9}
 </style>
 </head>
@@ -65,6 +68,7 @@ label input:not([type=checkbox]),label select{display:block;width:100%;margin-to
 <label>Chemin complet de la source<input name="src" required placeholder="/home/moi/Documents/plans"></label>
 <label>La source est<select name="type"><option value="dir">un dossier (copie de son contenu)</option><option value="file">un fichier</option></select></label>
 <label>Commande à lancer avant la copie (facultatif, sur cette machine)<input name="avant" placeholder="docker exec paperless-webserver-1 document_exporter ../export -z -zn paperless"></label>
+<label>Faire d’abord cette sauvegarde (facultatif)<select name="apres"></select></label>
 <label>Support<select name="sup"></select></label>
 <label>Chemin complet du dossier de sauvegarde<input name="dst" required placeholder="/media/moi/MonDisque/sauvegardes/plans"></label>
 <label>Serveur distant (facultatif)<input name="host" placeholder="utilisateur@192.168.1.10"></label>
@@ -132,11 +136,27 @@ function cmd(b,test,sansAvant){
   const m=montage(b),garde=m?'mountpoint -q '+q(m[1])+' && ':'';
   return garde+avant+o.join(' ')+' '+(b.msrc?q(b.msrc+':'+src):qp(src))+' '+dest;
 }
+// Chaîne des sauvegardes à lancer, de la première à b (protégée contre les boucles)
+function chaine(b){
+  const L=[];
+  for(let x=b;x&&!L.includes(x);x=S.list.find(y=>y.id===x.apres))L.unshift(x);
+  return L;
+}
+const cmdChaine=(b,test)=>chaine(b).map(x=>cmd(x,test)).join(' && ');
+// Teinte tirée au hasard, la plus éloignée possible de celles déjà prises
+function teinte(){
+  const prises=S.list.map(b=>b.coul).filter(Number.isFinite);
+  const ecart=h=>Math.min(360,...prises.map(p=>Math.min(Math.abs(h-p),360-Math.abs(h-p))));
+  return Array.from({length:12},()=>Math.floor(Math.random()*360)).sort((a,b)=>ecart(b)-ecart(a))[0];
+}
 function reste(b){
   if(!b.last)return null;
   return Number(b.jours)-Math.round((Date.parse(today())-Date.parse(b.last))/864e5);
 }
 function draw(){
+  let neuf=false;
+  S.list.forEach(b=>{if(!Number.isFinite(b.coul)){b.coul=teinte();neuf=true}});
+  if(neuf)save();
   const late=[];
   const list=[...S.list].sort((a,b)=>(reste(a)??-1e9)-(reste(b)??-1e9));
   $('cards').innerHTML=list.map(b=>{
@@ -149,11 +169,13 @@ function draw(){
     if(b.echec)cl='bad';
     if(r===null||r<=0||b.echec)late.push(b.nom);
     const path=(lab,v,k)=>`<div class="path"><div><small>${lab}</small><br><code>${esc(v)}</code></div><button onclick="copy('${b.id}','${k}')" aria-label="Copier : ${lab}">📋 Copier</button></div>`;
-    return `<article class="${cl}"><div class="head"><span class="ico">${esc(s.i)}</span><div><h2>${esc(b.nom)}</h2><small>${esc(s.n)}, tous les ${esc(b.jours)} j</small></div></div>
+    const p=get(b.apres);
+    return `<article class="${cl}" style="--h:${Number(b.coul)}"><div class="head"><span class="ico">${esc(s.i)}</span><div><h2>${esc(b.nom)}</h2><small>${esc(s.n)}, tous les ${esc(b.jours)} j</small></div></div>
     <p><strong>${txt}</strong> <span class="mute">${b.last?'(dernière : '+esc(b.last.split('-').reverse().join('/'))+')':''}</span></p>
+    ${p?`<p style="--h:${Number(p.coul)}"><span class="puce"></span>Après : <strong>${esc(p.nom)}</strong> (incluse dans la commande)</p>`:''}
     ${path('Source',(b.msrc?b.msrc+':':'')+b.src,'src')}${path('Sauvegarde',(b.host?b.host+':':'')+cible(b),'dst')}
-    ${b.msg?'<p>Dernier passage du script : '+esc(b.msg)+'</p>':''}<p style="margin:12px 0 0">Commande Linux</p><pre><code>${esc(cmd(b))}</code></pre>
-    ${b.miroir&&b.type==='dir'?'<small>⚠️ Mode miroir : des fichiers peuvent être supprimés. Faites d’abord le test.</small>':''}
+    ${b.msg?'<p>Dernier passage du script : '+esc(b.msg)+'</p>':''}<p style="margin:12px 0 0">Commande Linux</p><pre><code>${esc(cmdChaine(b))}</code></pre>
+    ${chaine(b).some(x=>x.miroir&&x.type==='dir')?'<small>⚠️ Mode miroir : des fichiers peuvent être supprimés. Faites d’abord le test.</small>':''}
     <div class="row"><button class="main" onclick="copy('${b.id}','cmd')">Copier la commande</button><button onclick="copy('${b.id}','test')">Copier le test</button><button onclick="copy('${b.id}','cron')">Copier la ligne crontab</button><button onclick="fait('${b.id}')">Marquer comme faite</button><button onclick="ics('${b.id}')">📅 Rappel agenda</button><button onclick="edit('${b.id}')">Modifier</button><button onclick="suppr('${b.id}')">Supprimer</button></div></article>`;
   }).join('')||'<p>Aucune sauvegarde. Cliquez sur « Ajouter une sauvegarde » pour créer la première.</p>';
   $('alert').textContent=late.length?`🔔 Rappel : ${late.length} sauvegarde(s) à faire : ${late.join(', ')}`:'';
@@ -162,23 +184,24 @@ function draw(){
 const get=id=>S.list.find(b=>b.id===id);
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',2200)}
 function copy(id,k){
-  const b=get(id),v=k==='cron'?$('freq').value+' '+cmd(b).replace(' --progress','').replace(/%/g,'\\%'):k==='cmd'?cmd(b):k==='test'?cmd(b,true):k==='dst'?(b.host?b.host+':':'')+cible(b):(b.msrc?b.msrc+':':'')+b.src;
+  const b=get(id),v=k==='cron'?$('freq').value+' '+cmdChaine(b).split(' --progress').join('').replace(/%/g,'\\%'):k==='cmd'?cmdChaine(b):k==='test'?cmdChaine(b,true):k==='dst'?(b.host?b.host+':':'')+cible(b):(b.msrc?b.msrc+':':'')+b.src;
   clip(v);
 }
 function clip(v){
   const old=()=>{const a=document.createElement('textarea');a.value=v;document.body.append(a);a.select();const ok=document.execCommand('copy');a.remove();toast(ok?'Copié':'Copie impossible : sélectionnez le texte')};
   navigator.clipboard?navigator.clipboard.writeText(v).then(()=>toast('Copié'),old):old();
 }
-function fait(id){const b=get(id);b.last=today();delete b.echec;delete b.msg;save();draw();toast('Sauvegarde marquée comme faite')}
+function fait(id){chaine(get(id)).forEach(b=>{b.last=today();delete b.echec;delete b.msg});save();draw();toast('Sauvegarde marquée comme faite')}
 let ask;
 function suppr(id){
   if(ask!==id){ask=id;toast('Recliquez sur Supprimer pour confirmer');setTimeout(()=>ask=null,3000);return}
-  S.list=S.list.filter(b=>b.id!==id);save();draw();
+  S.list=S.list.filter(b=>b.id!==id);S.list.forEach(b=>{if(b.apres===id)b.apres=''});save();draw();
 }
 let cur;
 function edit(id){
   cur=id;const f=$('form');f.reset();
   f.sup.innerHTML=S.sup.map(s=>`<option value="${s.id}">${esc(s.i+' '+s.n)}</option>`).join('');
+  f.apres.innerHTML='<option value="">aucune</option>'+S.list.filter(x=>!chaine(x).some(y=>y.id===id)).map(x=>`<option value="${x.id}">${esc(x.nom)}</option>`).join('');
   if(id){const b=get(id);for(const k in b){const e=f.elements[k];if(!e)continue;e.type==='checkbox'?e.checked=b[k]:e.value=b[k]}}
   $('dlg').returnValue='';$('dlg').showModal();
 }
@@ -189,6 +212,7 @@ $('dlg').onclose=()=>{
   const f=$('form'),b=Object.fromEntries(new FormData(f));
   for(const k of ['nom','src','dst','host','msrc','avant'])b[k]=b[k].trim();
   b.miroir=f.miroir.checked;b.dater=f.dater.checked;b.id=cur||uid();
+  if(cur)b.coul=get(cur).coul;
   cur?S.list[S.list.findIndex(x=>x.id===cur)]=b:S.list.push(b);
   save();draw();
 };
@@ -214,6 +238,7 @@ function fonction(b){
   const L=['s_'+b.id+'() {','  echo '+q('== '+b.nom)];
   const stop=(test,msg)=>L.push(`  ${test} || { note ${b.id} false "${msg}"; return; }`);
   const local=!b.host, m=montage(b);
+  if(get(b.apres))stop(`[ "$ok_${get(b.apres).id}" = 1 ]`,'Sauvegarde préalable en échec');
   if(m)stop('mountpoint -q '+q(m[1]),'Disque de destination non monté');
   const distant=b.msrc||b.host;
   if(distant)stop('ssh -o BatchMode=yes -o ConnectTimeout=10 '+q(distant)+' true','Machine distante injoignable ou clé SSH absente');
@@ -223,13 +248,13 @@ function fonction(b){
   const g=parseInt(b.garder)||0, f=parseInt(b.frais)||0;
   if(local&&g>0)for(const x of ['tar','zip'])L.push(`  ls -1t ${qp(b.dst.replace(/\/+$/,''))}/*.${x} 2>/dev/null | tail -n +${g+1} | xargs -d '\\n' -r rm --`);
   if(local&&f>0)stop(`find ${qp(b.dst)} -type f -mtime -${f} -print -quit | grep -q .`,`Copie faite mais aucun fichier de moins de ${f} j`);
-  L.push(`  note ${b.id} true "OK"`,'}','s_'+b.id);
+  L.push(`  ok_${b.id}=1`,`  note ${b.id} true "OK"`,'}','s_'+b.id);
   return L.join('\n');
 }
 function genScript(){
   return ['#!/usr/bin/env bash','exec 9>"$HOME/.sauvegardes.lock"; flock -n 9 || exit 0','exec > >(tee -a "$HOME/sauvegardes.log") 2>&1','echo "--- $(date)"','ETAT=()',
   'note() { ETAT+=("{\\"id\\":\\"$1\\",\\"ok\\":$2,\\"date\\":\\"$(date +%F)\\",\\"msg\\":\\"$3\\"}"); echo "$3"; }',
-  ...S.list.map(fonction),
+  ...[...new Set(S.list.flatMap(chaine))].map(fonction),
   '(IFS=,; printf \'{"etat":[%s]}\\n\' "${ETAT[*]}") > "$HOME/etat_sauvegardes.json"',''].join('\n');
 }
 function script(){download('tout_sauvegarder.sh',genScript(),'text/x-shellscript')}
