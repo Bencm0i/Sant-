@@ -64,7 +64,7 @@ label input:not([type=checkbox]),label select{display:block;width:100%;margin-to
 <label>Machine source, si elle est distante (facultatif)<input name="msrc" placeholder="guilaptop@192.168.50.234"></label>
 <label>Chemin complet de la source<input name="src" required placeholder="/home/moi/Documents/plans"></label>
 <label>La source est<select name="type"><option value="dir">un dossier (copie de son contenu)</option><option value="file">un fichier</option></select></label>
-<label>Commande à lancer avant la copie (facultatif, sur cette machine)<input name="avant" placeholder="docker exec paperless-webserver-1 document_exporter ../export -d"></label>
+<label>Commande à lancer avant la copie (facultatif, sur cette machine)<input name="avant" placeholder="docker exec paperless-webserver-1 document_exporter ../export -z -zn paperless"></label>
 <label>Support<select name="sup"></select></label>
 <label>Chemin complet du dossier de sauvegarde<input name="dst" required placeholder="/media/moi/MonDisque/sauvegardes/plans"></label>
 <label>Serveur distant (facultatif)<input name="host" placeholder="utilisateur@192.168.1.10"></label>
@@ -72,7 +72,7 @@ label input:not([type=checkbox]),label select{display:block;width:100%;margin-to
 <label>Exclusions, séparées par des virgules<input name="excl" placeholder="*.tmp, cache/"></label>
 <label><input type="checkbox" name="miroir"> Miroir : supprimer de la destination ce qui n’existe plus dans la source (dossier seulement)</label>
 <label>Alerter si aucun fichier de moins de (jours), 0 = non<input type="number" name="frais" min="0" value="0"></label>
-<label>Ne garder que les N fichiers .tar les plus récents, 0 = tous<input type="number" name="garder" min="0" value="0"></label>
+<label>Ne garder que les N fichiers .tar (et .zip) les plus récents, 0 = tous<input type="number" name="garder" min="0" value="0"></label>
 <small>N doit être au moins égal au nombre de fichiers présents dans la source.</small>
 <label>Rappel tous les (jours)<input type="number" name="jours" min="1" value="7" required></label>
 <label>Dernière sauvegarde<input type="date" name="last"></label>
@@ -113,6 +113,8 @@ function nomDate(b){
   return i>0?[n.slice(0,i)+'_',n.slice(i)]:[n+'_',''];
 }
 const cible=b=>{if(!b.dater)return b.dst;const [a,z]=nomDate(b);return b.dst.replace(/\/+$/,'')+'/'+a+today()+z};
+// Point de montage d'une destination locale sur support amovible
+const montage=b=>!b.host&&b.dst.match(/^(\/media\/[^/]+\/[^/]+|\/run\/media\/[^/]+\/[^/]+|\/mnt\/[^/]+)/);
 function cmd(b,test,sansAvant){
   let src=b.src.replace(/\/+$/,'')||'/', dst=b.dst.replace(/\/+$/,'')+'/';
   if(b.type==='dir'&&src!=='/')src+='/';
@@ -127,7 +129,8 @@ function cmd(b,test,sansAvant){
     dest=(b.host?q(h+dst+a):qp(dst+a))+'"$(date +%F)"'+(b.type==='dir'?'/':z?q(z):'');
   }
   const avant=b.avant&&!test&&!sansAvant?b.avant+' && ':'';
-  return avant+o.join(' ')+' '+(b.msrc?q(b.msrc+':'+src):qp(src))+' '+dest;
+  const m=montage(b),garde=m?'mountpoint -q '+q(m[1])+' && ':'';
+  return garde+avant+o.join(' ')+' '+(b.msrc?q(b.msrc+':'+src):qp(src))+' '+dest;
 }
 function reste(b){
   if(!b.last)return null;
@@ -210,7 +213,7 @@ function ics(id){
 function fonction(b){
   const L=['s_'+b.id+'() {','  echo '+q('== '+b.nom)];
   const stop=(test,msg)=>L.push(`  ${test} || { note ${b.id} false "${msg}"; return; }`);
-  const local=!b.host, m=local&&b.dst.match(/^(\/media\/[^/]+\/[^/]+|\/run\/media\/[^/]+\/[^/]+|\/mnt\/[^/]+)/);
+  const local=!b.host, m=montage(b);
   if(m)stop('mountpoint -q '+q(m[1]),'Disque de destination non monté');
   const distant=b.msrc||b.host;
   if(distant)stop('ssh -o BatchMode=yes -o ConnectTimeout=10 '+q(distant)+' true','Machine distante injoignable ou clé SSH absente');
@@ -218,7 +221,7 @@ function fonction(b){
   if(b.avant)stop(b.avant,'Commande préalable en échec, voir le journal');
   stop(cmd(b,false,true).replace(' --progress',''),'Erreur rsync, voir le journal');
   const g=parseInt(b.garder)||0, f=parseInt(b.frais)||0;
-  if(local&&g>0)L.push(`  ls -1t ${qp(b.dst.replace(/\/+$/,''))}/*.tar 2>/dev/null | tail -n +${g+1} | xargs -d '\\n' -r rm --`);
+  if(local&&g>0)for(const x of ['tar','zip'])L.push(`  ls -1t ${qp(b.dst.replace(/\/+$/,''))}/*.${x} 2>/dev/null | tail -n +${g+1} | xargs -d '\\n' -r rm --`);
   if(local&&f>0)stop(`find ${qp(b.dst)} -type f -mtime -${f} -print -quit | grep -q .`,`Copie faite mais aucun fichier de moins de ${f} j`);
   L.push(`  note ${b.id} true "OK"`,'}','s_'+b.id);
   return L.join('\n');
