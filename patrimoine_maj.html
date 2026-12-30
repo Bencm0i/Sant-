@@ -76,12 +76,55 @@ body{background:var(--bg);background-image:linear-gradient(var(--grid) 1px,trans
 #toast{position:fixed;bottom:84px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--green);color:#1a1e24;font-size:12px;font-weight:500;padding:10px 20px;border-radius:20px;opacity:0;transition:all .3s;z-index:999;pointer-events:none;max-width:90vw;text-align:center;}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 @media(max-width:400px){.inp{width:122px;}}
+
+#shot{display:none;position:fixed;left:0;top:0;bottom:0;width:50%;z-index:300;background:var(--bg);border-right:2px solid var(--border);flex-direction:column;}
+body.split #shot{display:flex;}
+body.split{margin-left:50%;}
+body.split .bottom{left:50%;}
+body.split #toast{left:75%;}
+.shot-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--surface);border-bottom:1px solid var(--border);}
+.shot-bar .btn.on{border-color:var(--gold);color:var(--gold);}
+#shotList{flex:1;overflow:auto;padding:8px;}
+#shotList.over{outline:2px dashed var(--accent);outline-offset:-6px;}
+.shot-item{margin-bottom:14px;}
+.shot-item canvas{display:block;height:auto;cursor:crosshair;touch-action:none;border:1px solid var(--border);}
+#shotList.pan canvas{cursor:grab;touch-action:auto;}
+.shot-tools{display:flex;justify-content:flex-end;gap:6px;margin-bottom:4px;}
+@media(max-width:800px){
+ #shot{width:100%;height:45vh;bottom:auto;border-right:none;border-bottom:2px solid var(--border);}
+ body.split{margin-left:0;padding-top:45vh;}
+ body.split .header{top:45vh;}
+ body.split .chips{top:calc(45vh + 57px);}
+ body.split .bottom{left:0;}
+ body.split #toast{left:50%;}
+}
+
+:root{--sw:50%;--sh:45vh;}
+#shot{width:var(--sw);}
+body.split{margin-left:var(--sw);}
+body.split .bottom{left:var(--sw);}
+body.split #toast{left:calc(50% + var(--sw) / 2);}
+#shotGrip{position:absolute;top:0;bottom:0;right:-8px;width:14px;cursor:col-resize;touch-action:none;z-index:2;}
+#shotGrip::after{content:'';position:absolute;top:calc(50% - 24px);left:4px;width:6px;height:48px;border-radius:3px;background:var(--accent);}
+#shotFab{position:fixed;right:12px;bottom:84px;z-index:310;box-shadow:0 2px 10px rgba(0,0,0,.4);}
+@media(max-width:800px){
+ #shot{width:100%;height:var(--sh);}
+ body.split{margin-left:0;padding-top:var(--sh);}
+ body.split .header{top:var(--sh);}
+ body.split .chips{top:calc(var(--sh) + 57px);}
+ body.split .bottom{left:0;}
+ body.split #toast{left:50%;}
+ #shotGrip{top:auto;left:0;right:0;bottom:-8px;width:auto;height:16px;cursor:row-resize;}
+ #shotGrip::after{top:4px;left:calc(50% - 24px);width:48px;height:6px;}
+}
+#shotList.grabbing,#shotList.grabbing canvas{cursor:grabbing;}
 </style>
 </head>
 <body>
 
 <div class="header">
-  <div class="logo">PAT<span>.</span>MAJ<div class="codever">code v1.3 · 29/11/2026 · coches + CàT</div></div>
+  <div class="logo">PAT<span>.</span>MAJ<div class="codever">code v1.6 · 30/12/2026 · molette + clic milieu</div></div>
+  <button class="btn small" onclick="shotSplit()">📷 Captures</button>
   <div class="hinfo" id="hinfo">aucune donnée chargée</div>
 </div>
 <div class="chips" id="chips" style="display:none"></div>
@@ -505,6 +548,113 @@ async function downloadJSON() {
 }
 
 init();
+</script>
+<button class="btn small" id="shotFab" onclick="shotSplit()">📷 Voir les captures</button>
+<div id="shot">
+  <div id="shotGrip" title="Glisser pour redimensionner"></div>
+  <div class="shot-bar">
+    <button class="btn small primary" onclick="$('shotInput').click()">Importer des captures</button>
+    <button class="btn small on" id="shotMode" onclick="shotToggleMode()">✏️ Biffer</button>
+    <button class="btn small" onclick="shotZoom(-25)" aria-label="Zoom arrière">−</button>
+    <button class="btn small" onclick="shotZoom(25)" aria-label="Zoom avant">+</button>
+    <button class="btn small" onclick="shotSplit()">Masquer</button>
+  </div>
+  <div id="shotList"><div class="empty" id="shotEmpty">Importe, colle (Ctrl+V) ou glisse tes captures ici, puis trace un trait sur chaque compte déjà saisi.</div></div>
+</div>
+<input type="file" id="shotInput" accept="image/*" multiple style="display:none" onchange="shotAdd(this.files);this.value=''">
+<script>
+let shotPan = false, shotW = 100;
+function shotLabel() {
+  const n = document.querySelectorAll('.shot-item').length;
+  $('shotFab').textContent = document.body.classList.contains('split') ? '↩ Saisie seule' : '📷 Voir les captures' + (n ? ' (' + n + ')' : '');
+}
+function shotSplit() { document.body.classList.toggle('split'); shotLabel(); }
+function shotToggleMode() {
+  shotPan = !shotPan;
+  const b = $('shotMode'); b.textContent = shotPan ? '✋ Défiler' : '✏️ Biffer'; b.classList.toggle('on', !shotPan);
+  $('shotList').classList.toggle('pan', shotPan);
+}
+function shotZoom(d) {
+  shotW = Math.max(50, Math.min(500, shotW + d));
+  document.querySelectorAll('.shot-item canvas').forEach(c => c.style.width = shotW + '%');
+}
+function shotAdd(files) {
+  [...files].filter(f => f.type.startsWith('image/')).forEach(f => {
+    const url = URL.createObjectURL(f), img = new Image();
+    img.onload = () => { shotCreate(img); URL.revokeObjectURL(url); };
+    img.src = url;
+  });
+}
+function shotCreate(img) {
+  $('shotEmpty').style.display = 'none';
+  const box = document.createElement('div'); box.className = 'shot-item';
+  box.innerHTML = '<div class="shot-tools"><button class="btn small">↶ Annuler le trait</button><button class="btn small">✕ Retirer</button></div>';
+  const c = document.createElement('canvas'), x = c.getContext('2d'), strokes = [];
+  c.width = img.naturalWidth; c.height = img.naturalHeight; c.style.width = shotW + '%';
+  let line = null;
+  const draw = () => {
+    x.drawImage(img, 0, 0);
+    x.strokeStyle = 'rgba(224,60,60,.6)'; x.lineCap = x.lineJoin = 'round';
+    strokes.forEach(s => {
+      x.lineWidth = s.w; x.beginPath(); x.moveTo(s.p[0][0], s.p[0][1]);
+      s.p.forEach(q => x.lineTo(q[0], q[1])); x.stroke();
+    });
+  };
+  const pos = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+  c.onpointerdown = e => {
+    if (shotPan || e.button !== 0) return;
+    c.setPointerCapture(e.pointerId);
+    line = { w: 10 * c.width / c.getBoundingClientRect().width, p: [pos(e)] };
+    strokes.push(line); draw();
+  };
+  c.onpointermove = e => { if (line) { line.p.push(pos(e)); draw(); } };
+  c.onpointerup = c.onpointercancel = () => { line = null; };
+  const [undo, del] = box.querySelectorAll('button');
+  undo.onclick = () => { strokes.pop(); draw(); };
+  del.onclick = () => { box.remove(); shotLabel(); if (!document.querySelector('.shot-item')) $('shotEmpty').style.display = ''; };
+  box.appendChild(c); $('shotList').appendChild(box); draw(); shotLabel();
+}
+document.addEventListener('paste', e => {
+  const f = e.clipboardData.files;
+  if ([...f].some(i => i.type.startsWith('image/'))) { e.preventDefault(); document.body.classList.add('split'); shotLabel(); shotAdd(f); }
+});
+['dragover', 'drop'].forEach(t => $('shot').addEventListener(t, e => {
+  e.preventDefault(); $('shotList').classList.toggle('over', t === 'dragover');
+  if (t === 'drop') shotAdd(e.dataTransfer.files);
+}));
+$('shot').addEventListener('dragleave', () => $('shotList').classList.remove('over'));
+const grip = $('shotGrip');
+grip.onpointerdown = e => { e.preventDefault(); grip.setPointerCapture(e.pointerId); };
+grip.onpointermove = e => {
+  if (!grip.hasPointerCapture(e.pointerId)) return;
+  const narrow = matchMedia('(max-width:800px)').matches;
+  const v = narrow ? e.clientY / innerHeight * 100 : e.clientX / innerWidth * 100;
+  document.documentElement.style.setProperty(narrow ? '--sh' : '--sw', Math.max(20, Math.min(narrow ? 70 : 75, v)) + (narrow ? 'vh' : '%'));
+};
+const list = $('shotList');
+list.addEventListener('wheel', e => {
+  const c = e.target.closest('canvas'); if (!c) return;
+  e.preventDefault();
+  const a = c.getBoundingClientRect(), fx = (e.clientX - a.left) / a.width, fy = (e.clientY - a.top) / a.height;
+  shotZoom(e.deltaY < 0 ? 15 : -15);
+  const b = c.getBoundingClientRect();
+  list.scrollLeft += b.left + fx * b.width - e.clientX;
+  list.scrollTop += b.top + fy * b.height - e.clientY;
+}, { passive: false });
+let drag = null;
+list.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+list.addEventListener('pointerdown', e => {
+  if (e.button !== 1) return;
+  e.preventDefault(); list.setPointerCapture(e.pointerId);
+  drag = { x: e.clientX, y: e.clientY, l: list.scrollLeft, t: list.scrollTop };
+  list.classList.add('grabbing');
+}, true);
+list.addEventListener('pointermove', e => {
+  if (!drag) return;
+  list.scrollLeft = drag.l - (e.clientX - drag.x);
+  list.scrollTop = drag.t - (e.clientY - drag.y);
+});
+['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => list.addEventListener(t, () => { drag = null; list.classList.remove('grabbing'); }));
 </script>
 </body>
 </html>
