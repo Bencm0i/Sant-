@@ -122,12 +122,16 @@ body.split #toast{left:calc(50% + var(--sw) / 2);}
 .shot-nav .btn{flex:1;}
 #shotPage{font-size:12px;white-space:nowrap;}
 body.split #shotFab{bottom:84px;}
+.ocr{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px;margin-bottom:8px;}
+.ocr-row{display:grid;grid-template-columns:1fr 110px;gap:4px;margin-bottom:8px;font-size:11px;}
+.ocr-row select{grid-column:1/-1;}
+.ocr input,.ocr select{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px;font:inherit;min-width:0;}
 </style>
 </head>
 <body>
 
 <div class="header">
-  <div class="logo">PAT<span>.</span>MAJ<div class="codever">code v1.7 · 30/12/2026 · captures en livre</div></div>
+  <div class="logo">PAT<span>.</span>MAJ<div class="codever">code v1.10 · 30/12/2026 · compte courant Bourso</div></div>
   <button class="btn small" onclick="shotSplit()">📷 Captures</button>
   <div class="hinfo" id="hinfo">aucune donnée chargée</div>
 </div>
@@ -570,7 +574,7 @@ init();
     <button class="btn" id="shotNext" onclick="shotShow(shotCur + 1)" disabled>Page suivante ▶</button>
   </div>
 </div>
-<input type="file" id="shotInput" accept="image/*" multiple style="display:none" onchange="shotAdd(this.files);this.value=''">
+<input type="file" id="shotInput" accept="image/*,application/pdf" multiple style="display:none" onchange="shotAdd(this.files);this.value=''">
 <script>
 let shotPan = false, shotW = 100;
 function shotLabel() {
@@ -599,21 +603,24 @@ function shotShow(i) {
 }
 function shotAdd(files) {
   const first = document.querySelectorAll('.shot-item').length;
-  const imgs = [...files].filter(f => f.type.startsWith('image/'));
-  imgs.forEach(f => {
-    shotQueue = shotQueue.then(() => new Promise(done => {
+  const imgs = [...files].filter(f => f.type.startsWith('image/') || f.type === 'application/pdf');
+  const one = f => new Promise(done => {
       const url = URL.createObjectURL(f), img = new Image();
       img.onload = () => { shotCreate(img); URL.revokeObjectURL(url); done(); };
       img.onerror = () => { URL.revokeObjectURL(url); done(); };
       img.src = url;
-    }));
+  });
+  imgs.forEach(f => {
+    shotQueue = shotQueue.then(async () => {
+      for (const b of f.type === 'application/pdf' ? await pdfPages(f) : [f]) await one(b);
+    }).catch(() => toast('❌ Fichier illisible (connexion internet pour les PDF)'));
   });
   if (imgs.length) shotQueue = shotQueue.then(() => shotShow(first));
 }
 function shotCreate(img) {
   $('shotEmpty').style.display = 'none';
   const box = document.createElement('div'); box.className = 'shot-item';
-  box.innerHTML = '<div class="shot-tools"><button class="btn small">↶ Annuler le trait</button><button class="btn small">✕ Retirer</button></div>';
+  box.innerHTML = '<div class="shot-tools"><button class="btn small primary">🔎 Lire les montants</button><button class="btn small">↶ Annuler le trait</button><button class="btn small">✕ Retirer</button></div>';
   const c = document.createElement('canvas'), x = c.getContext('2d'), strokes = [];
   c.width = img.naturalWidth; c.height = img.naturalHeight; c.style.width = shotW + '%';
   let line = null;
@@ -634,14 +641,17 @@ function shotCreate(img) {
   };
   c.onpointermove = e => { if (line) { line.p.push(pos(e)); draw(); } };
   c.onpointerup = c.onpointercancel = () => { line = null; };
-  const [undo, del] = box.querySelectorAll('button');
+  const [read, undo, del] = box.querySelectorAll('button');
+  read.onclick = () => ocrRead(box, read);
+  box.shotImg = img;
+  box.shotStrike = b => { strokes.push({ w: Math.max(4, b.h * .5), p: [[b.x0, b.y], [b.x1, b.y]] }); draw(); };
   undo.onclick = () => { strokes.pop(); draw(); };
   del.onclick = () => { box.remove(); shotShow(shotCur); shotLabel(); if (!document.querySelector('.shot-item')) $('shotEmpty').style.display = ''; };
   box.appendChild(c); $('shotList').appendChild(box); box.style.display = 'none'; draw(); shotLabel();
 }
 document.addEventListener('paste', e => {
   const f = e.clipboardData.files;
-  if ([...f].some(i => i.type.startsWith('image/'))) { e.preventDefault(); document.body.classList.add('split'); shotLabel(); shotAdd(f); }
+  if ([...f].some(i => i.type.startsWith('image/') || i.type === 'application/pdf')) { e.preventDefault(); document.body.classList.add('split'); shotLabel(); shotAdd(f); }
 });
 ['dragover', 'drop'].forEach(t => $('shot').addEventListener(t, e => {
   e.preventDefault(); $('shotList').classList.toggle('over', t === 'dragover');
@@ -680,6 +690,131 @@ list.addEventListener('pointermove', e => {
   list.scrollTop = drag.t - (e.clientY - drag.y);
 });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(t => list.addEventListener(t, () => { drag = null; list.classList.remove('grabbing'); }));
+</script>
+<script>
+// ─── LECTURE DES CAPTURES (OCR local) ─────────────────────
+const OCR_MAP = 'maj_ocr_map';
+let ocrWorker = null;
+const ocrNorm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z+ ]/g, ' ').replace(/\s+/g, ' ').trim();
+function loadLib(src) {
+  return new Promise((ok, ko) => {
+    if (document.querySelector('script[src="' + src + '"]')) return ok();
+    const s = document.createElement('script'); s.src = src; s.onload = ok;
+    s.onerror = () => { s.remove(); ko(new Error('réseau')); };
+    document.head.appendChild(s);
+  });
+}
+async function pdfPages(file) {
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  await loadLib(base + 'pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise, out = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n), vp = page.getViewport({ scale: 2 }), c = document.createElement('canvas');
+    c.width = vp.width; c.height = vp.height;
+    await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+    out.push(await new Promise(r => c.toBlob(r, 'image/png')));
+  }
+  return out;
+}
+function ocrRows(lines) {
+  const rows = [], mid = b => (b.y0 + b.y1) / 2;
+  [...lines].sort((a, b) => mid(a.bbox) - mid(b.bbox)).forEach(l => {
+    const r = rows[rows.length - 1];
+    if (r && Math.abs(mid(l.bbox) - mid(r[0].bbox)) < (l.bbox.y1 - l.bbox.y0) * .6) r.push(l); else rows.push([l]);
+  });
+  return rows.map(r => {
+    r.sort((a, b) => a.bbox.x0 - b.bbox.x0);
+    return { text: r.map(l => l.text.trim()).join(' '), bbox: { x0: r[0].bbox.x0, x1: Math.max(...r.map(l => l.bbox.x1)), y0: Math.min(...r.map(l => l.bbox.y0)), y1: Math.max(...r.map(l => l.bbox.y1)) } };
+  });
+}
+function ocrParse(lines) {
+  const found = []; let name = '', solde = null;
+  lines.forEach(l => {
+    const t = l.text.trim();
+    // Boursorama : le total « Mon compte bancaire » sert de secours pour le compte courant
+    const h = t.match(/^mon compte bancaire\D*?(\d[\d \u00a0\u202f]*[,.]\s?\d{2})/i);
+    if (h) solde = { name: 'BoursoBank', val: Number(h[1].replace(/\s/g, '').replace(',', '.')), bbox: l.bbox };
+    if (/total|souscri|ouvrir|faire de|^cb |^(mon|mes) |offert|montant max/i.test(t)) { name = ''; return; }
+    const m = t.match(/([+\-−–])?\s*(\d[\d \u00a0\u202f.]*[,.]\s?\d{2})\s*(EUR|€|[^\w\s]{0,2}\s*$|[Ee]\s*$)/i);
+    if (m) {
+      const n = m[2].replace(/[\s\u00a0\u202f]/g, ''), dec = n.slice(-2), int = n.slice(0, -3).replace(/[.,]/g, '');
+      const sign = /[\-−–]/.test(m[1] || '') ? -1 : 1;
+      const before = t.slice(0, m.index).trim(), label = /[a-z]{3}/i.test(before) ? before : name;
+      if (label) found.push({ name: label, val: sign * Number(int + '.' + dec), bbox: l.bbox });
+      name = '';
+    } else if (/compte|livret|ldds|pea\b|assurance|fortuneo|titres|solde|poche|\bcto\b/i.test(t)) name = t;
+  });
+  if (solde && !found.some(f => /^bourso ?bank/i.test(f.name))) found.unshift(solde);
+  return found;
+}
+function ocrTargets() {
+  const out = [];
+  STEPS.forEach(s => s.groups.forEach(g => g.rows.forEach(r => {
+    if (r.kind === 'eur') out.push({ key: r.path.join('.'), row: r, group: g.title, label: g.title + ' · ' + r.label });
+  })));
+  return out;
+}
+function ocrGuess(name, targets, bank) {
+  const key = (bank || '') + ':' + ocrNorm(name);
+  let map = {}; try { map = JSON.parse(localStorage.getItem(OCR_MAP) || '{}'); } catch(e){}
+  if (key in map) return map[key];
+  const words = ocrNorm(name).replace('boursobank', 'courant').split(' ').filter(w => w.length > 2 && w !== 'compte');
+  let best = '', score = 0;
+  targets.forEach(t => {
+    const lab = ocrNorm(t.row.label);
+    let n = words.filter(w => lab.includes(w)).length;
+    if (n && bank && ocrNorm(t.group).includes(bank)) n += .5;
+    if (n > score) { score = n; best = t.key; }
+  });
+  return best;
+}
+async function ocrRead(box, btn) {
+  if (!STEPS.length) return toast('Charge d\'abord ton JSON');
+  btn.disabled = true; btn.textContent = 'Lecture…';
+  try {
+    await loadLib('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+    if (!ocrWorker) ocrWorker = await Tesseract.createWorker('fra');
+    const img = box.shotImg, k = img.naturalWidth < 1600 ? 2 : 1, c = document.createElement('canvas');
+    c.width = img.naturalWidth * k; c.height = img.naturalHeight * k;
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const { data } = await ocrWorker.recognize(c);
+    const found = ocrParse(ocrRows(data.lines));
+    found.forEach(f => f.bbox = { x0: f.bbox.x0 / k, x1: f.bbox.x1 / k, y: (f.bbox.y0 + f.bbox.y1) / 2 / k, h: (f.bbox.y1 - f.bbox.y0) / k });
+    const bank = /bourso/i.test(data.text) ? 'boursorama' : ['fortuneo', 'revolut'].find(b => ocrNorm(data.text).includes(b));
+    ocrShow(box, found, bank);
+  } catch (e) { toast('❌ Lecture impossible (connexion internet ?)'); }
+  btn.disabled = false; btn.textContent = '🔎 Lire les montants';
+}
+function ocrShow(box, found, bank) {
+  box.querySelector('.ocr')?.remove();
+  const targets = ocrTargets(), d = document.createElement('div'); d.className = 'ocr';
+  d.innerHTML = found.length ? found.map((f, i) => {
+    const g = ocrGuess(f.name, targets, bank);
+    return `<div class="ocr-row"><span>${esc(f.name)}</span><input data-v="${i}" inputmode="decimal" value="${String(f.val).replace('.', ',')}"><select data-s="${i}"><option value="">Ne pas remplir</option>${targets.map(t => `<option value="${t.key}" ${t.key === g ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select></div>`;
+  }).join('') + '<button class="btn small primary">Remplir les champs choisis</button>' : '<div class="empty">Aucun montant en euros reconnu sur cette page.</div>';
+  box.insertBefore(d, box.querySelector('canvas'));
+  const ok = d.querySelector('button'); if (!ok) return;
+  ok.onclick = () => {
+    let map = {}; try { map = JSON.parse(localStorage.getItem(OCR_MAP) || '{}'); } catch(e){}
+    const fresh = ocrTargets(), used = new Set(); let n = 0;
+    for (const s of d.querySelectorAll('select')) {
+      const t = fresh.find(x => x.key === s.value); if (!t) continue;
+      if (used.has(t.key)) return toast('Deux montants visent le même champ');
+      used.add(t.key);
+    }
+    d.querySelectorAll('select').forEach(s => {
+      const i = +s.dataset.s, t = fresh.find(x => x.key === s.value);
+      map[(bank || '') + ':' + ocrNorm(found[i].name)] = s.value;
+      if (!t) return;
+      const v = Number(d.querySelector(`[data-v="${i}"]`).value.replace(/\s/g, '').replace(',', '.'));
+      if (!isFinite(v)) return;
+      sp(D, t.row.path, v); n++; box.shotStrike(found[i].bbox);
+    });
+    try { localStorage.setItem(OCR_MAP, JSON.stringify(map)); } catch(e){}
+    render(); d.remove(); toast(n + ' champ(s) rempli(s)');
+  };
+}
 </script>
 </body>
 </html>
