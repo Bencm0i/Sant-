@@ -1077,41 +1077,32 @@ button, input, select { touch-action: manipulation; }
   color:var(--gold);padding:2px 8px;border-radius:4px;margin-left:8px;
 }
 
-/* ═══ FIREWORKS CANVAS ═══ */
-#fireworks-canvas {
-  position: fixed;
-  top: 0; left: 0;
-  width: 100%; height: 100%;
-  pointer-events: none;
-  z-index: 9999;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-#fireworks-canvas.active { opacity: 1; }
-
 /* ═══ ATH OVERLAY BANNER ═══ */
 #ath-banner {
   position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%) scale(0.7);
+  top: 0;
+  left: 0;
+  right: 0;
   z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
   background: linear-gradient(135deg, #1a1200, #2a1e00);
-  border: 2px solid var(--gold);
-  border-radius: 20px;
-  padding: 28px 36px;
-  text-align: center;
-  box-shadow: 0 0 60px rgba(200,169,110,0.4), inset 0 0 40px rgba(200,169,110,0.06);
-  opacity: 0;
+  border-bottom: 2px solid var(--gold);
+  box-shadow: 0 4px 24px rgba(200,169,110,0.35);
   pointer-events: none;
-  transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-  min-width: 280px;
+  transform: translateY(-100%);
+  visibility: hidden;
+  transition: transform 0.35s ease, visibility 0.35s;
 }
 #ath-banner.show {
-  opacity: 1;
-  transform: translate(-50%, -50%) scale(1);
+  transform: translateY(0);
+  visibility: visible;
 }
-#ath-banner .ath-emoji { font-size: 48px; display: block; margin-bottom: 8px; }
+#ath-banner .ath-emoji { font-size: 20px; }
 #ath-banner .ath-title {
   font-family: 'Syne', sans-serif;
   font-size: 11px;
@@ -1120,11 +1111,10 @@ button, input, select { touch-action: manipulation; }
   text-transform: uppercase;
   color: var(--gold);
   opacity: 0.7;
-  margin-bottom: 6px;
 }
 #ath-banner .ath-value {
   font-family: 'Syne', sans-serif;
-  font-size: 28px;
+  font-size: 18px;
   font-weight: 800;
   color: var(--gold);
 }
@@ -1733,8 +1723,6 @@ body.public-mode .pub-toolbar .pub-hide-in-public { display:none; }
   <button id="undo-toast-btn" onclick="undoDelete()">↩ Annuler</button>
 </div>
 
-<!-- ═══ FIREWORKS ═══ -->
-<canvas id="fireworks-canvas"></canvas>
 <div id="ath-banner">
   <span class="ath-emoji">🏆</span>
   <div class="ath-title">Nouveau ATH !</div>
@@ -4281,8 +4269,7 @@ function autoSave() {
           if (typeof renderATH === 'function') renderATH();
           const athFmt = new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(grandTotal);
           showToast('🏆 Nouveau ATH : ' + athFmt);
-          // ── Feu d'artifice + banner ──
-          if (typeof window.launchFireworks === 'function') window.launchFireworks();
+          // ── Bandeau ──
           const banner = document.getElementById('ath-banner');
           const bannerVal = document.getElementById('ath-banner-value');
           if (banner && bannerVal) {
@@ -6672,113 +6659,6 @@ window.addEventListener('DOMContentLoaded', () => {
   refresh();
   setInterval(refresh, 5 * 60 * 1000);
 })();
-// ─── FIREWORKS ENGINE ──────────────────────────────────────────────────────
-(function() {
-  const canvas = document.getElementById('fireworks-canvas');
-  const ctx = canvas.getContext('2d');
-  let particles = [];
-  let animId = null;
-  let running = false;
-
-  function resize() {
-    canvas.width  = window.innerWidth;
-    canvas.height = window.innerHeight;
-  }
-  window.addEventListener('resize', resize);
-  resize();
-
-  const COLORS = ['#c8a96e','#f7d080','#fff4cc','#7eb8d4','#5aab7a','#e07040','#e8e8e8','#f4b860','#ffdd88'];
-
-  function makeShell(x, y) {
-    const count = 80 + Math.floor(Math.random() * 60);
-    for (let i = 0; i < count; i++) {
-      const angle  = Math.random() * Math.PI * 2;
-      const speed  = 2 + Math.random() * 5;
-      const color  = COLORS[Math.floor(Math.random() * COLORS.length)];
-      particles.push({
-        x, y,
-        vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed,
-        alpha: 1,
-        decay: 0.012 + Math.random() * 0.01,
-        size: 2 + Math.random() * 2.5,
-        color,
-        trail: [],
-      });
-    }
-  }
-
-  function launchBurst() {
-    const W = canvas.width, H = canvas.height;
-    const shells = [
-      [W * 0.25, H * 0.28],
-      [W * 0.75, H * 0.22],
-      [W * 0.50, H * 0.18],
-      [W * 0.35, H * 0.40],
-      [W * 0.65, H * 0.35],
-    ];
-    shells.forEach(([x, y], idx) => {
-      setTimeout(() => makeShell(x, y), idx * 220);
-    });
-    // Deuxième vague
-    setTimeout(() => {
-      makeShell(W * 0.50, H * 0.12);
-      makeShell(W * 0.20, H * 0.30);
-      makeShell(W * 0.80, H * 0.30);
-    }, 1200);
-  }
-
-  function drawFrame() {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    particles = particles.filter(p => p.alpha > 0.03);
-    particles.forEach(p => {
-      p.trail.push({ x: p.x, y: p.y, alpha: p.alpha });
-      if (p.trail.length > 6) p.trail.shift();
-
-      p.trail.forEach((t, i) => {
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, p.size * (i / p.trail.length) * 0.7, 0, Math.PI * 2);
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = t.alpha * (i / p.trail.length) * 0.4;
-        ctx.fill();
-      });
-
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = p.alpha;
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      p.x  += p.vx;
-      p.y  += p.vy;
-      p.vy += 0.09; // gravité
-      p.vx *= 0.985;
-      p.vy *= 0.985;
-      p.alpha -= p.decay;
-    });
-
-    if (running) animId = requestAnimationFrame(drawFrame);
-  }
-
-  window.launchFireworks = function() {
-    canvas.classList.add('active');
-    running = true;
-    particles = [];
-    resize();
-    launchBurst();
-    drawFrame();
-    setTimeout(() => {
-      running = false;
-      setTimeout(() => {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        canvas.classList.remove('active');
-        particles = [];
-      }, 800);
-    }, 4500);
-  };
-})();
-
 // ─── RESET MODAL ──────────────────────────────────────────────────────────
 function openResetModal() {
   const overlay = document.getElementById('reset-overlay');
