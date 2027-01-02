@@ -42,6 +42,9 @@ label input:not([type=checkbox]),label select{display:block;width:100%;margin-to
 .head{background:hsl(var(--h) 70% 50% / .16);border-radius:6px;padding:8px}
 .puce{display:inline-block;width:.8em;height:.8em;border-radius:50%;background:hsl(var(--h) 70% 50%);margin-right:5px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;display:none;z-index:9}
+article.due{animation:clignote 1.2s ease-in-out infinite}
+@keyframes clignote{50%{background:color-mix(in srgb,var(--bad) 28%,var(--card));box-shadow:0 0 0 4px var(--bad)}}
+@media(prefers-reduced-motion:reduce){article.due{animation:none;box-shadow:0 0 0 4px var(--bad)}}
 </style>
 </head>
 <body>
@@ -174,10 +177,11 @@ function draw(){
     else if(r<=1){cl='warn';txt=r?'À faire demain':'À faire aujourd’hui'}
     else txt=`Prochaine dans ${r} j`;
     if(b.echec)cl='bad';
-    if(r===null||r<=0||b.echec)late.push(b.nom);
+    const due=r===null||r<=0||b.echec;
+    if(due)late.push(b.nom);
     const path=(lab,v,k)=>`<div class="path"><div><small>${lab}</small><br><code>${esc(v)}</code></div><button onclick="copy('${b.id}','${k}')" aria-label="Copier : ${lab}">📋 Copier</button></div>`;
     const p=get(b.apres);
-    return `<article class="${cl}" style="--h:${Number(b.coul)}"><div class="head"><span class="ico">${esc(s.i)}</span><div><h2>${esc(b.nom)}</h2><small>${esc(s.n)}, tous les ${esc(b.jours)} j</small></div></div>
+    return `<article class="${cl}${due?' due':''}" style="--h:${Number(b.coul)}"><div class="head"><span class="ico">${esc(s.i)}</span><div><h2>${esc(b.nom)}</h2><small>${esc(s.n)}, tous les ${esc(b.jours)} j</small></div></div>
     <p><strong>${txt}</strong> <span class="mute">${b.last?'(dernière : '+esc(b.last.split('-').reverse().join('/'))+')':''}</span></p>
     ${p?`<p style="--h:${Number(p.coul)}"><span class="puce"></span>Après : <strong>${esc(p.nom)}</strong> (incluse dans la commande)</p>`:''}
     ${path('Source',(b.msrc?b.msrc+':':'')+b.src,'src')}${path('Sauvegarde',(b.host?b.host+':':'')+cible(b),'dst')}
@@ -294,6 +298,8 @@ if(!S.gh){
 }
 draw();
 setInterval(draw,36e5);
+// Réactualise au retour sur l'onglet (changement de jour, mise en veille)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!document.querySelector('dialog[open]'))draw()});
 </script>
 </body>
 </html>
