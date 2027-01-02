@@ -2081,7 +2081,14 @@
     row("Date d'achat", fmtDate(v.buyDate));
     if(v.buyKm){
       row("Kilométrage à l'achat", fmt(Number(v.buyKm),0)+" km");
-      if(state.currentKm > Number(v.buyKm)) row("Parcourus depuis l'achat", fmt(state.currentKm - Number(v.buyKm),0)+" km");
+      if(state.currentKm > Number(v.buyKm)){
+        var driven = state.currentKm - Number(v.buyKm);
+        row("Parcourus depuis l'achat", fmt(driven,0)+" km");
+        if(v.buyDate){
+          var days = Math.round((Date.parse(state.currentKmDate || todayISO()) - Date.parse(v.buyDate)) / 86400000);
+          if(days >= 30) row("Moyenne par an depuis l'achat", fmt(driven / days * 365.25, 0)+" km/an");
+        }
+      }
     }
     row("VIN", v.vin);
     row("Motorisation", v.engine);
