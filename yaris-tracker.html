@@ -612,6 +612,11 @@
     <span><span id="fuelBannerText">Pense à faire le plein.</span><span class="fb-sub" id="fuelBannerSub"></span></span>
   </div>
 
+  <div class="fuel-banner hidden" id="maintBanner" role="alert">
+    <span class="fb-icon">🔧</span>
+    <span id="maintBannerText"></span>
+  </div>
+
   <div class="backup-banner hidden" id="backupBanner">
     <span id="backupBannerText">Pense à exporter tes données.</span>
     <button id="backupBannerBtn">Exporter</button>
@@ -702,13 +707,16 @@
     </form>
   </section>
 
+  <div class="section-title">Prix moyen par mois</div>
+  <section class="card"><div id="monthList"></div></section>
+
   <div class="section-title">Évolution</div>
   <section class="card">
-    <button class="card-toggle" id="toggleChart">
-      <span>📈 Consommation &amp; prix dans le temps</span>
+    <button class="card-toggle open" id="toggleChart">
+      <span>📈 Prix au litre &amp; consommation</span>
       <span class="chev">⌄</span>
     </button>
-    <div class="chart-wrap hidden" id="chartWrap"></div>
+    <div class="chart-wrap" id="chartWrap"></div>
   </section>
 
   <div class="section-title">Entretien</div>
@@ -732,7 +740,11 @@
           <input type="date" id="maint-date">
         </div>
       </div>
-      <div class="hint">Renseigne l'un ou l'autre (ou les deux). Une alerte s'affiche à l'approche.</div>
+      <div class="field">
+        <label for="maint-every">Répéter tous les (km)</label>
+        <input type="number" id="maint-every" inputmode="numeric" min="1" step="1" placeholder="optionnel, ex. 15000">
+      </div>
+      <div class="hint">Renseigne l'un ou l'autre (ou les deux). Alerte en haut de page 1000 km ou 30 jours avant.</div>
       <button type="submit" class="btn-primary">Enregistrer le rappel</button>
     </form>
     <div class="maint-list" id="maintList"></div>
@@ -1117,6 +1129,7 @@
 
     renderHistory(k);
     renderMaintenance();
+    renderMonths();
     renderChart();
     refreshBackupBanner();
   }
@@ -1169,43 +1182,59 @@
     }).join("");
   }
 
+  function renderMonths(){
+    var months = {};
+    state.fillups.forEach(function(f){
+      var key = f.date.slice(0,7);
+      var m = months[key] || (months[key] = { liters:0, total:0 });
+      m.liters += f.liters;
+      m.total += f.liters*f.pricePerLiter;
+    });
+    var cur = state.vehicle.currency;
+    var keys = Object.keys(months).sort().reverse();
+    document.getElementById("monthList").innerHTML = keys.length ? keys.map(function(key){
+      var m = months[key];
+      var name = new Date(key+"-15").toLocaleDateString("fr-FR", { month:"long", year:"numeric" });
+      return '<div class="maint-row"><div class="maint-main"><div class="maint-label">'+name+'</div>'+
+        '<div class="maint-sub">'+fmt(m.liters,1)+' L · '+fmt(m.total,2)+' '+cur+'</div></div>'+
+        '<div class="hr-total">'+fmt(m.total/m.liters,3)+' '+cur+'/L</div></div>';
+    }).join("") : '<div class="history-empty">Ajoute un plein pour voir la moyenne du mois.</div>';
+  }
+
+  function lineChart(points, title, decimals){
+    if(points.length < 2) return '<div class="chart-empty">'+title+' : 2 valeurs minimum pour tracer la courbe.</div>';
+    var vals = points.map(function(p){ return p.v; });
+    var min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    var lo = min, hi = max;
+    if(lo === hi){ lo -= 0.1; hi += 0.1; }
+    var t0 = Date.parse(points[0].date), span = Date.parse(points[points.length-1].date) - t0;
+    function x(p,i){ return 40 + (span > 0 ? (Date.parse(p.date)-t0)/span : i/(points.length-1))*272; }
+    function y(v){ return 10 + (1-(v-lo)/(hi-lo))*100; }
+    var xy = points.map(function(p,i){ return [x(p,i).toFixed(1), y(p.v).toFixed(1)]; });
+    var label = function(v){ return '<text x="0" y="'+(y(v)+3)+'" font-size="9" fill="var(--text-soft)">'+fmt(v,decimals)+'</text>'; };
+    return '<div class="maint-label" style="margin:8px 0">'+title+'</div>'+
+      '<svg class="chart-svg" viewBox="0 0 320 120" role="img" aria-label="'+title+'">'+
+      label(max)+(min!==max ? label(min) : '')+
+      '<polyline points="'+xy.join(" ")+'" fill="none" stroke="var(--accent)" stroke-width="2"/>'+
+      xy.map(function(c){ return '<circle cx="'+c[0]+'" cy="'+c[1]+'" r="3" fill="var(--accent)"/>'; }).join("")+
+      '</svg><div class="chart-legend"><span>'+fmtDate(points[0].date)+'</span><span>'+fmtDate(points[points.length-1].date)+'</span></div>';
+  }
+
   /* ---------- Mini chart (conso & prix dans le temps) ---------- */
   function renderChart(){
     var wrap = document.getElementById("chartWrap");
     if(wrap.classList.contains("hidden")) return;
 
     var ascSorted = state.fillups.slice().sort(function(a,b){ return a.km-b.km; });
-    var fullOnes = ascSorted.filter(function(f){ return f.full; });
-    var points = [];
-    for(var i=1;i<fullOnes.length;i++){
-      var conso = intervalConsoFor(fullOnes[i], ascSorted);
-      if(conso!==null) points.push({ date: fullOnes[i].date, conso: conso, price: fullOnes[i].pricePerLiter });
-    }
-    if(points.length < 2){
-      wrap.innerHTML = '<div class="chart-empty">Pas encore assez de pleins complets consécutifs pour tracer une courbe (2 minimum).</div>';
-      return;
-    }
-
-    var W = 320, H = 130, padL = 30, padR = 8, padT = 10, padB = 18;
-    var consoVals = points.map(function(p){ return p.conso; });
-    var minC = Math.min.apply(null, consoVals), maxC = Math.max.apply(null, consoVals);
-    if(minC === maxC){ minC -= 1; maxC += 1; }
-
-    function xAt(i){ return padL + (i/(points.length-1)) * (W-padL-padR); }
-    function yAt(v){ return padT + (1 - (v-minC)/(maxC-minC)) * (H-padT-padB); }
-
-    var linePath = points.map(function(p,i){ return (i===0?"M":"L")+xAt(i).toFixed(1)+","+yAt(p.conso).toFixed(1); }).join(" ");
-    var dots = points.map(function(p,i){ return '<circle cx="'+xAt(i).toFixed(1)+'" cy="'+yAt(p.conso).toFixed(1)+'" r="3" fill="var(--accent)"></circle>'; }).join("");
-
-    var svg = '<svg class="chart-svg" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid meet">'+
-      '<text x="2" y="'+(yAt(maxC)+3)+'" font-size="9" fill="var(--text-soft)">'+fmt(maxC,1)+'</text>'+
-      '<text x="2" y="'+(yAt(minC)+3)+'" font-size="9" fill="var(--text-soft)">'+fmt(minC,1)+'</text>'+
-      '<path d="'+linePath+'" fill="none" stroke="var(--accent)" stroke-width="2"></path>'+
-      dots+
-      '</svg>';
-
-    wrap.innerHTML = svg +
-      '<div class="chart-legend"><span>'+fmtDate(points[0].date)+'</span><span>Consommation (L/100km) entre pleins complets</span><span>'+fmtDate(points[points.length-1].date)+'</span></div>';
+    var prices = ascSorted.slice().sort(function(a,b){ return a.date.localeCompare(b.date); })
+      .map(function(f){ return { date:f.date, v:f.pricePerLiter }; });
+    var consos = [];
+    ascSorted.forEach(function(f){
+      var c = intervalConsoFor(f, ascSorted);
+      if(c!==null) consos.push({ date:f.date, v:c });
+    });
+    wrap.innerHTML = lineChart(prices, "Prix au litre ("+state.vehicle.currency+"/L)", 3) +
+      lineChart(consos, "Consommation (L/100km)", 1);
   }
 
   /* ---------- Maintenance ---------- */
@@ -1224,7 +1253,20 @@
     return { level: level, text: parts.join(" · ") || "Pas de seuil défini" };
   }
 
+  function renderMaintBanner(){
+    var due = state.maintenance.filter(function(m){ return maintenanceStatus(m).level !== "ok"; });
+    var el = document.getElementById("maintBannerText");
+    el.textContent = "";
+    due.forEach(function(m){
+      var line = document.createElement("div");
+      line.textContent = m.label + " : " + maintenanceStatus(m).text;
+      el.appendChild(line);
+    });
+    document.getElementById("maintBanner").classList.toggle("hidden", !due.length);
+  }
+
   function renderMaintenance(){
+    renderMaintBanner();
     var listEl = document.getElementById("maintList");
     if(!state.maintenance.length){
       listEl.innerHTML = '<div class="history-empty">Aucun rappel d\'entretien pour le moment.</div>';
@@ -1247,6 +1289,7 @@
             '<div class="maint-sub">'+(subParts.join(" · ")||"—")+' · '+st.text+'</div>'+
           '</div>'+
           '<span class="maint-status '+st.level+'">'+labelMap[st.level]+'</span>'+
+          (m.everyKm && st.level!=="ok" ? '<button class="btn-secondary" data-done="'+m.id+'">Fait</button>' : '')+
           '<button class="maint-del" data-del="'+m.id+'" aria-label="Supprimer">×</button>'+
         '</div>'
       );
@@ -1751,6 +1794,8 @@
     var label = document.getElementById("maint-label").value.trim();
     var kmVal = document.getElementById("maint-km").value;
     var dateVal = document.getElementById("maint-date").value;
+    var every = parseInt(document.getElementById("maint-every").value, 10) || null;
+    if(every && !kmVal) kmVal = String((state.currentKm||0) + every);
 
     if(!label){ showToast("Nom du rappel requis"); return; }
     if(!kmVal && !dateVal){ showToast("Indique un km ou une date"); return; }
@@ -1759,7 +1804,8 @@
       id: Date.now()+"-"+Math.floor(Math.random()*1000),
       label: label,
       dueKm: kmVal ? parseInt(kmVal,10) : null,
-      dueDate: dateVal || null
+      dueDate: dateVal || null,
+      everyKm: every
     });
     saveState();
     maintForm.reset();
@@ -1770,6 +1816,15 @@
   });
 
   document.getElementById("maintList").addEventListener("click", function(e){
+    var done = e.target.closest("[data-done]");
+    if(done){
+      var m = state.maintenance.find(function(x){ return x.id === done.getAttribute("data-done"); });
+      m.dueKm = (state.currentKm||0) + m.everyKm;
+      m.dueDate = null;
+      saveState(); render();
+      showToast("Prochain rappel à "+fmt(m.dueKm,0)+" km");
+      return;
+    }
     var btn = e.target.closest("[data-del]");
     if(!btn) return;
     var id = btn.getAttribute("data-del");
