@@ -66,7 +66,7 @@ label input:not([type=checkbox]),label select{display:block;width:100%;margin-to
 <label>Nom<input name="nom" required placeholder="Plans SolidWorks"></label>
 <label>Machine source, si elle est distante (facultatif)<input name="msrc" placeholder="guilaptop@192.168.50.234"></label>
 <label>Chemin complet de la source<input name="src" required placeholder="/home/moi/Documents/plans"></label>
-<label>La source est<select name="type"><option value="dir">un dossier (copie de son contenu)</option><option value="file">un fichier</option></select></label>
+<label>La source est<select name="type"><option value="dir">un dossier (copie de son contenu)</option><option value="file">un fichier</option><option value="git">un dépôt GitHub (synchro dans les deux sens ; mettre son adresse dans « dossier de sauvegarde »)</option></select></label>
 <label>Commande à lancer avant la copie (facultatif, sur cette machine)<input name="avant" placeholder="docker exec paperless-webserver-1 document_exporter ../export -z -zn paperless"></label>
 <label>Faire d’abord cette sauvegarde (facultatif)<select name="apres"></select></label>
 <label>Support<select name="sup"></select></label>
@@ -120,6 +120,13 @@ const cible=b=>{if(!b.dater)return b.dst;const [a,z]=nomDate(b);return b.dst.rep
 // Point de montage d'une destination locale sur support amovible
 const montage=b=>!b.host&&b.dst.match(/^(\/media\/[^/]+\/[^/]+|\/run\/media\/[^/]+\/[^/]+|\/mnt\/[^/]+)/);
 function cmd(b,test,sansAvant){
+  if(b.type==='git'){ // synchro d'un dossier avec un dépôt Git
+    const d=qp(b.src.replace(/\/+$/,'')), g='git -C '+d;
+    const clone='{ [ -d '+d+'/.git ] || git clone '+q(b.dst)+' '+d+'; }';
+    if(test)return clone+' && '+g+' fetch && '+g+' status';
+    const avant=b.avant&&!sansAvant?b.avant+' && ':'';
+    return avant+clone+' && '+g+' add -A && { '+g+' diff --cached --quiet || '+g+' commit -m "synchro $(date +%F)"; } && '+g+' pull --rebase && '+g+' push';
+  }
   let src=b.src.replace(/\/+$/,'')||'/', dst=b.dst.replace(/\/+$/,'')+'/';
   if(b.type==='dir'&&src!=='/')src+='/';
   const o=['rsync -avh --progress'];
@@ -237,14 +244,14 @@ function ics(id){
 function fonction(b){
   const L=['s_'+b.id+'() {','  echo '+q('== '+b.nom)];
   const stop=(test,msg)=>L.push(`  ${test} || { note ${b.id} false "${msg}"; return; }`);
-  const local=!b.host, m=montage(b);
+  const local=!b.host&&b.type!=='git', m=montage(b);
   if(get(b.apres))stop(`[ "$ok_${get(b.apres).id}" = 1 ]`,'Sauvegarde préalable en échec');
   if(m)stop('mountpoint -q '+q(m[1]),'Disque de destination non monté');
   const distant=b.msrc||b.host;
   if(distant)stop('ssh -o BatchMode=yes -o ConnectTimeout=10 '+q(distant)+' true','Machine distante injoignable ou clé SSH absente');
   if(local)stop('mkdir -p '+qp(b.dst),'Dossier de destination inaccessible');
   if(b.avant)stop(b.avant,'Commande préalable en échec, voir le journal');
-  stop(cmd(b,false,true).replace(' --progress',''),'Erreur rsync, voir le journal');
+  stop(cmd(b,false,true).replace(' --progress',''),(b.type==='git'?'Erreur Git':'Erreur rsync')+', voir le journal');
   const g=parseInt(b.garder)||0, f=parseInt(b.frais)||0;
   if(local&&g>0)for(const x of ['tar','zip'])L.push(`  ls -1t ${qp(b.dst.replace(/\/+$/,''))}/*.${x} 2>/dev/null | tail -n +${g+1} | xargs -d '\\n' -r rm --`);
   if(local&&f>0)stop(`find ${qp(b.dst)} -type f -mtime -${f} -print -quit | grep -q .`,`Copie faite mais aucun fichier de moins de ${f} j`);
@@ -276,6 +283,15 @@ $('imp').onchange=async e=>{
   }catch(x){toast('Fichier non reconnu')}
   e.target.value='';
 };
+// Ajoute une seule fois la carte GitHub Santé (elle reste supprimable)
+if(!S.gh){
+  if(!S.list.some(b=>b.id==='githubsant'))S.list.push({id:'githubsant',nom:'GitHub Santé',type:'git',
+    src:'/home/guidesktop/Documents/12-sandbox/05- synchro github sant',
+    dst:'https://github.com/Bencm0i/Sant-.git',
+    sup:(S.sup.find(s=>s.id==='cloud')||S.sup[0]||{id:''}).id,
+    msrc:'',host:'',avant:'',apres:'',excl:'',frais:'0',garder:'0',jours:'1',last:'',miroir:false,dater:false});
+  S.gh=true;save();
+}
 draw();
 setInterval(draw,36e5);
 </script>
