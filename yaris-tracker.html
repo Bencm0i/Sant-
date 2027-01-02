@@ -707,7 +707,7 @@
     </form>
   </section>
 
-  <div class="section-title">Prix moyen par mois</div>
+  <div class="section-title">Budget essence</div>
   <section class="card"><div id="monthList"></div></section>
 
   <div class="section-title">Évolution</div>
@@ -1192,13 +1192,23 @@
     });
     var cur = state.vehicle.currency;
     var keys = Object.keys(months).sort().reverse();
-    document.getElementById("monthList").innerHTML = keys.length ? keys.map(function(key){
-      var m = months[key];
+    var el = document.getElementById("monthList");
+    if(!keys.length){ el.innerHTML = '<div class="history-empty">Ajoute un plein pour calculer ton budget.</div>'; return; }
+
+    // Moyenne sur les mois terminés, mois sans plein compris
+    function index(key){ return Number(key.slice(0,4))*12 + Number(key.slice(5,7)) - 1; }
+    var now = index(todayISO().slice(0,7));
+    var count = now - index(keys[keys.length-1]);
+    var sum = keys.reduce(function(t,key){ return index(key) < now ? t + months[key].total : t; }, 0);
+    var head = count > 0
+      ? '<div class="maint-label">En moyenne '+fmt(sum/count,0)+' '+cur+' / mois</div><div class="maint-sub">Calculé sur '+count+' mois terminé'+(count>1?'s':'')+'</div>'
+      : '<div class="maint-label">Moyenne disponible le mois prochain</div><div class="maint-sub">Il faut au moins un mois terminé.</div>';
+
+    el.innerHTML = '<div class="maint-row"><div class="maint-main">'+head+'</div></div>' + keys.map(function(key){
       var name = new Date(key+"-15").toLocaleDateString("fr-FR", { month:"long", year:"numeric" });
-      return '<div class="maint-row"><div class="maint-main"><div class="maint-label">'+name+'</div>'+
-        '<div class="maint-sub">'+fmt(m.liters,1)+' L · '+fmt(m.total,2)+' '+cur+'</div></div>'+
-        '<div class="hr-total">'+fmt(m.total/m.liters,3)+' '+cur+'/L</div></div>';
-    }).join("") : '<div class="history-empty">Ajoute un plein pour voir la moyenne du mois.</div>';
+      return '<div class="maint-row"><div class="maint-main"><div class="maint-sub">'+name+(index(key)===now?' (en cours)':'')+'</div></div>'+
+        '<div class="hr-total">'+fmt(months[key].total,2)+' '+cur+'</div></div>';
+    }).join("");
   }
 
   function lineChart(points, title, decimals){
