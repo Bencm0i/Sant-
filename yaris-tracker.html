@@ -552,6 +552,16 @@
   .maint-form{ padding:4px 16px 16px; display:flex; flex-direction:column; gap:12px; }
   .maint-form.hidden{ display:none; }
 
+  /* ---------- Fiche véhicule ---------- */
+  .plate{ display:flex; align-items:stretch; width:max-content; max-width:100%; margin:14px auto 6px; border:2px solid #111; border-radius:6px; overflow:hidden; background:#fff; color:#111; }
+  .plate::before, .plate::after{ content:""; width:18px; background:#003399; }
+  .plate::before{ content:"F"; color:#fff; font:700 0.75rem var(--sans); display:flex; align-items:flex-end; justify-content:center; padding-bottom:3px; }
+  .plate span{ font:700 1.4rem var(--mono); letter-spacing:1px; padding:6px 14px; white-space:nowrap; }
+  .veh-row{ display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 16px; border-top:1px solid var(--border); font-size:0.85rem; }
+  .veh-row dt{ color:var(--text-mid); }
+  .veh-row dd{ margin:0; text-align:right; font-weight:600; overflow-wrap:anywhere; }
+  .veh-row dd .maint-status{ display:inline-block; margin-left:6px; }
+
   /* ---------- Dark mode: element overrides (kept last on purpose so they win) ---------- */
   @media (prefers-color-scheme: dark){
     body{ background:#0B0C0E; }
@@ -615,6 +625,11 @@
   <div class="fuel-banner hidden" id="maintBanner" role="alert">
     <span class="fb-icon">🔧</span>
     <span id="maintBannerText"></span>
+  </div>
+
+  <div class="fuel-banner hidden" id="vehBanner" role="alert">
+    <span class="fb-icon">📋</span>
+    <span id="vehBannerText"></span>
   </div>
 
   <div class="backup-banner hidden" id="backupBanner">
@@ -748,6 +763,71 @@
       <button type="submit" class="btn-primary">Enregistrer le rappel</button>
     </form>
     <div class="maint-list" id="maintList"></div>
+  </section>
+
+  <div class="section-title">Véhicule</div>
+  <section class="card">
+    <button type="button" class="card-toggle" id="toggleVehForm">
+      <span>Modifier les informations</span>
+      <span class="chev">⌄</span>
+    </button>
+    <form class="maint-form hidden" id="vehForm">
+        <div class="field">
+          <label for="veh-plate">Immatriculation</label>
+          <input type="text" id="veh-plate" data-veh="plate" maxlength="12" placeholder="AB-123-CD" autocapitalize="characters">
+        </div>
+        <div class="field">
+          <label for="veh-firstReg">1re mise en circulation</label>
+          <input type="date" id="veh-firstReg" data-veh="firstReg" >
+        </div>
+        <div class="field">
+          <label for="veh-buyDate">Date d'achat</label>
+          <input type="date" id="veh-buyDate" data-veh="buyDate" >
+        </div>
+        <div class="field">
+          <label for="veh-buyKm">Kilométrage à l'achat</label>
+          <input type="number" id="veh-buyKm" data-veh="buyKm" inputmode="numeric" min="0" step="1">
+        </div>
+        <div class="field">
+          <label for="veh-lastCT">Dernier contrôle technique</label>
+          <input type="date" id="veh-lastCT" data-veh="lastCT" >
+        </div>
+        <div class="field">
+          <label for="veh-nextCT">Prochain contrôle (si date connue)</label>
+          <input type="date" id="veh-nextCT" data-veh="nextCT" >
+        </div>
+        <div class="hint">Laisse vide pour un calcul automatique : 4 ans après la mise en circulation, puis 2 ans après le dernier contrôle.</div>
+        <div class="field">
+          <label for="veh-insurer">Assureur</label>
+          <input type="text" id="veh-insurer" data-veh="insurer" maxlength="40">
+        </div>
+        <div class="field">
+          <label for="veh-insDue">Échéance assurance</label>
+          <input type="date" id="veh-insDue" data-veh="insDue" >
+        </div>
+        <div class="field">
+          <label for="veh-vin">N° de série (VIN, case E)</label>
+          <input type="text" id="veh-vin" data-veh="vin" maxlength="17">
+        </div>
+        <div class="field">
+          <label for="veh-engine">Motorisation / finition</label>
+          <input type="text" id="veh-engine" data-veh="engine" maxlength="40">
+        </div>
+        <div class="field">
+          <label for="veh-tyres">Dimensions des pneus</label>
+          <input type="text" id="veh-tyres" data-veh="tyres" maxlength="30" placeholder="ex. 185/60 R15">
+        </div>
+        <div class="field">
+          <label for="veh-pressure">Pression pneus AV / AR (bar)</label>
+          <input type="text" id="veh-pressure" data-veh="pressure" maxlength="20">
+        </div>
+        <div class="field">
+          <label for="veh-oil">Huile moteur</label>
+          <input type="text" id="veh-oil" data-veh="oil" maxlength="30" placeholder="ex. 0W-20">
+        </div>
+      <button type="submit" class="btn-primary">Enregistrer la fiche</button>
+    </form>
+    <div id="vehView"></div>
   </section>
 
   <div class="section-title">Historique</div>
@@ -1067,6 +1147,7 @@
 
   /* ---------- Rendering ---------- */
   function render(){
+    renderVehicle();
     document.getElementById("vehicleName").value = state.vehicle.name;
     if(!odoDirty) syncOdometer(state.currentKm);
     document.getElementById("set-capacity").value = state.vehicle.tankCapacity;
@@ -1940,6 +2021,109 @@
     resetBtn.textContent = "Réinitialiser toutes les données";
     settingsPanel.classList.add("hidden");
     showToast("Données réinitialisées");
+  });
+
+  /* ---------- Fiche véhicule ---------- */
+  function addYears(iso, n){
+    var p = iso.split("-").map(Number);
+    var d = new Date(Date.UTC(p[0]+n, p[1]-1, p[2]));
+    return d.toISOString().slice(0,10);
+  }
+  function daysUntil(iso){
+    return Math.round((Date.parse(iso) - Date.parse(todayISO())) / 86400000);
+  }
+  function nextCTDate(v){
+    if(v.nextCT) return v.nextCT;
+    if(v.lastCT) return addYears(v.lastCT, 2);
+    if(v.firstReg) return addYears(v.firstReg, 4);
+    return "";
+  }
+
+  function renderVehicle(){
+    var v = state.vehicle.info || {};
+    var view = document.getElementById("vehView");
+    view.textContent = "";
+    var alerts = [];
+
+    if(v.plate){
+      var plate = document.createElement("div");
+      plate.className = "plate";
+      var txt = document.createElement("span");
+      txt.textContent = v.plate;
+      plate.appendChild(txt);
+      view.appendChild(plate);
+    }
+
+    var list = document.createElement("dl");
+    list.style.margin = "0";
+    function row(label, value, due, warnDays){
+      if(!value) return;
+      var r = document.createElement("div"); r.className = "veh-row";
+      var dt = document.createElement("dt"); dt.textContent = label;
+      var dd = document.createElement("dd"); dd.textContent = value;
+      if(due){
+        var n = daysUntil(due);
+        var badge = document.createElement("span");
+        badge.className = "maint-status " + (n < 0 ? "due" : n <= warnDays ? "warn" : "ok");
+        badge.textContent = n < 0 ? "dépassé" : "dans " + n + " j";
+        dd.appendChild(badge);
+        if(n <= warnDays) alerts.push(label + (n < 0 ? " : échéance dépassée (" : " : à prévoir avant le (") + fmtDate(due) + ").");
+      }
+      r.appendChild(dt); r.appendChild(dd); list.appendChild(r);
+    }
+
+    var ct = nextCTDate(v);
+    row("Prochain contrôle technique", fmtDate(ct), ct, 60);
+    row("Dernier contrôle technique", fmtDate(v.lastCT));
+    row("Échéance assurance", fmtDate(v.insDue), v.insDue, 30);
+    row("Assureur", v.insurer);
+    row("1re mise en circulation", fmtDate(v.firstReg));
+    row("Date d'achat", fmtDate(v.buyDate));
+    if(v.buyKm){
+      row("Kilométrage à l'achat", fmt(Number(v.buyKm),0)+" km");
+      if(state.currentKm > Number(v.buyKm)) row("Parcourus depuis l'achat", fmt(state.currentKm - Number(v.buyKm),0)+" km");
+    }
+    row("VIN", v.vin);
+    row("Motorisation", v.engine);
+    row("Pneus", v.tyres);
+    row("Pression AV / AR", v.pressure);
+    row("Huile moteur", v.oil);
+    view.appendChild(list);
+
+    if(!view.querySelector(".veh-row") && !v.plate){
+      var empty = document.createElement("div");
+      empty.className = "history-empty";
+      empty.textContent = "Aucune information. Touche « Modifier les informations » pour remplir la fiche.";
+      view.appendChild(empty);
+    }
+
+    document.getElementById("vehBannerText").textContent = alerts.join(" ");
+    document.getElementById("vehBanner").classList.toggle("hidden", !alerts.length);
+  }
+
+  var vehForm = document.getElementById("vehForm");
+  var toggleVehBtn = document.getElementById("toggleVehForm");
+  toggleVehBtn.addEventListener("click", function(){
+    var opening = vehForm.classList.contains("hidden");
+    if(opening){
+      var v = state.vehicle.info || {};
+      vehForm.querySelectorAll("[data-veh]").forEach(function(el){ el.value = v[el.dataset.veh] || ""; });
+    }
+    vehForm.classList.toggle("hidden");
+    toggleVehBtn.classList.toggle("open");
+  });
+  vehForm.addEventListener("submit", function(e){
+    e.preventDefault();
+    var v = {};
+    vehForm.querySelectorAll("[data-veh]").forEach(function(el){ v[el.dataset.veh] = el.value.trim(); });
+    v.plate = v.plate.toUpperCase();
+    v.vin = v.vin.toUpperCase();
+    state.vehicle.info = v;
+    saveState();
+    vehForm.classList.add("hidden");
+    toggleVehBtn.classList.remove("open");
+    render();
+    showToast("Fiche enregistrée");
   });
 
   render();
